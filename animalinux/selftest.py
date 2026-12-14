@@ -36,10 +36,6 @@ def _checks():
         ort_capi.api()
         return "API en C: " + str(ort_capi.find_library())
     ok("motor IA (onnxruntime)", engine)
-    ok("vosk", lambda: (importlib.import_module("vosk").Model.__name__, "libvosk cargada")[1])
-    import sys
-    if sys.platform == "win32":    # en Linux el micrófono va con pw-record/parecord
-        ok("sounddevice", lambda: f"{len(importlib.import_module('sounddevice').query_devices())} dispositivos")
     for exe in ("ffmpeg", "ffprobe", "mpv"):
         def run(exe=exe):
             p = shutil.which(exe)

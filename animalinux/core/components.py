@@ -1,16 +1,12 @@
 """Complementos: lo que algunas funciones necesitan y no siempre viene puesto.
 
 Lo que se puede empaquetar ya viene dentro (AnimaWin trae onnxruntime,
-ffmpeg, mpv, Vosk y sounddevice; el paquete de Arch los pide como
-dependencias). Lo demás se descarga e instala con un clic desde la ventana
+ffmpeg y mpv; el paquete de Arch los pide como dependencias). Lo demás se descarga e instala con un clic desde la ventana
 «Complementos» o desde la función que lo necesita:
 
   cutout   recorte de fondo con IA: motor onnxruntime + modelo (176 MB)
   ffmpeg   importar vídeos y exportar MP4 / stickers
   mpv      sonido en el editor de animación
-  ollama   IA local para hablar con las mascotas (+ el modelo, en «Hablar»)
-  vosk     reconocimiento de voz (+ el modelo de tu idioma)
-  whisper  entender mejor tu voz (solo Linux: AnimaWin no puede cargarlo)
 
 Seguridad: las descargas son HTTPS desde GitHub y se comparan con la huella
 SHA-256 que publica el proyecto antes de ejecutar o instalar nada. Lo que
@@ -26,14 +22,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .. import paths
 from ..i18n import N_, tr
 
 FROZEN = bool(getattr(sys, "frozen", False))
 WIN = sys.platform == "win32"
 _ALLOWED_HOSTS = ("github.com", "objects.githubusercontent.com",
                   "release-assets.githubusercontent.com")
-OLLAMA_RELEASE = "https://github.com/ollama/ollama/releases/latest/download/"
 
 
 class ComponentError(RuntimeError):
@@ -45,11 +39,8 @@ COMPONENTS = {
     "cutout":  (N_("✂ Recorte de fondo con IA"), N_("Quita el fondo al importar imágenes, GIF y vídeos."), 180),
     "ffmpeg":  (N_("🎬 ffmpeg"), N_("Importar vídeos y exportar MP4 o stickers."), 60),
     "mpv":     (N_("🔊 mpv"), N_("Sonido en el editor de animación."), 40),
-    "ollama":  (N_("🧠 Ollama (IA para hablar)"), N_("Las mascotas te responden con IA en tu equipo, sin internet."), 1800),
-    "vosk":    (N_("🎤 Reconocimiento de voz"), N_("Hablarle a tu mascota con el micrófono («oye <nombre>»)."), 30),
-    "whisper": (N_("✨ Whisper"), N_("Entiende mucho mejor tu voz y tu acento."), 460),
 }
-ORDER = ("cutout", "ffmpeg", "mpv", "ollama", "vosk", "whisper")
+ORDER = ("cutout", "ffmpeg", "mpv")
 
 
 def status(cid):
@@ -59,18 +50,6 @@ def status(cid):
         return "ok" if cutout.engine_available() and cutout._valid(cutout.model_path()) else "missing"
     if cid in ("ffmpeg", "mpv"):
         return "ok" if shutil.which(cid) else ("unsupported" if WIN else "missing")
-    if cid == "ollama":
-        from ..talk import llm
-        return "ok" if llm.find_binary() else "missing"
-    if cid == "vosk":
-        from ..talk import voice
-        ok = voice.vosk_available() and voice.mic_available()
-        return "ok" if ok else ("unsupported" if FROZEN else "missing")
-    if cid == "whisper":
-        from ..talk import voice
-        if voice.whisper_available() and voice.whisper_installed():
-            return "ok"
-        return "missing" if voice.can_install_whisper() else "unsupported"
     return "unsupported"
 
 
@@ -83,16 +62,6 @@ def install(cid, progress=None):
             cutout.ensure_ready(progress)
         elif cid in ("ffmpeg", "mpv"):
             _system_packages([cid], progress)
-        elif cid == "ollama":
-            _install_ollama(progress)
-        elif cid == "vosk":
-            _install_vosk(progress)
-        elif cid == "whisper":
-            from ..talk import voice
-            progress(tr("Instalando Whisper…"), None)
-            if not voice.vosk_available():
-                _install_vosk(progress)
-            voice.ensure_whisper()
         else:
             raise ComponentError(tr("Complemento desconocido."))
     except ComponentError:
@@ -144,24 +113,6 @@ def download(url, dest, progress=None, label="", sha256=None, max_bytes=4 << 30)
     return dest
 
 
-def _ollama_sha(name):
-    """Huella que publica Ollama en sha256sum.txt de su última versión."""
-    _check_url(OLLAMA_RELEASE + "sha256sum.txt")
-    req = urllib.request.Request(OLLAMA_RELEASE + "sha256sum.txt",
-                                 headers={"User-Agent": "AnimaLinux"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            _check_url(r.geturl())
-            text = r.read(1 << 20).decode("utf-8", "replace")
-    except OSError as e:
-        raise ComponentError(tr("No se pudo descargar (¿hay internet?): {e}", e=e)) from e
-    for line in text.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[1].lstrip("*./") == name:
-            return parts[0]
-    raise ComponentError(tr("No encontré la huella SHA-256 de {name}.", name=name))
-
-
 def _run(cmd, progress, label, timeout=3600):
     progress(label, None)
     from ..backends import current as backend
@@ -198,85 +149,6 @@ def _system_packages(pkgs, progress):
                                                pkgs=", ".join(pkgs)))
 
 
-def _pip(pkgs, progress):
-    if FROZEN:
-        raise ComponentError(tr("En Windows ya viene dentro de la app. Reinstala AnimaWin."))
-    cmd = [sys.executable, "-m", "pip", "install", "--user", "--quiet", *pkgs]
-    if not WIN:
-        cmd.insert(5, "--break-system-packages")
-    _run(cmd, progress, tr("Instalando {pkgs}…", pkgs=", ".join(pkgs)), timeout=1800)
-    import importlib
-    import site
-    importlib.invalidate_caches()
-    usp = site.getusersitepackages()
-    if usp not in sys.path:
-        sys.path.append(usp)
-
-
-def _install_vosk(progress):
-    from ..talk import voice
-    if not voice.vosk_available():
-        pm, _c = _pkg_manager()
-        if pm == "pacman":
-            _system_packages(["python-vosk"], progress)
-            import importlib
-            importlib.invalidate_caches()
-        else:
-            _pip(["vosk"], progress)
-    if not voice.mic_available():
-        pm, _c = _pkg_manager()
-        pkg = {"pacman": "pipewire", "apt-get": "pipewire-bin", "dnf": "pipewire-utils"}.get(pm)
-        if pkg:
-            _system_packages([pkg], progress)
-
-
-# ── Ollama ──────────────────────────────────────────────────────────────────
-def user_ollama_dir():
-    """Ollama instalado por la app sin root (distros sin paquete)."""
-    return paths.DATA_DIR / "ollama"
-
-
-def _nvidia():
-    return os.path.exists("/proc/driver/nvidia/version") or bool(shutil.which("nvidia-smi"))
-
-
-def _install_ollama(progress):
-    if WIN:
-        name = "OllamaSetup.exe"
-        sha = _ollama_sha(name)
-        dest = paths.RUNTIME_DIR / name
-        download(OLLAMA_RELEASE + name, dest, progress,
-                 tr("Descargando Ollama (~1,8 GB, solo una vez)"), sha256=sha)
-        try:
-            _run([str(dest), "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"],
-                 progress, tr("Instalando Ollama…"))
-        finally:
-            dest.unlink(missing_ok=True)
-        return
-    pm, _c = _pkg_manager()
-    if pm == "pacman":
-        pkgs = ["ollama"] + (["ollama-cuda"] if _nvidia() else [])
-        _system_packages(pkgs, progress)
-        return
-    # otras distros: el paquete oficial, en la carpeta de la app (sin root)
-    import platform
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine(), "")
-    if not arch or not shutil.which("tar"):
-        raise ComponentError(tr("Instala Ollama desde https://ollama.com/download"))
-    name = f"ollama-linux-{arch}.tar.zst"
-    sha = _ollama_sha(name)
-    tgz = paths.DATA_DIR / name
-    download(OLLAMA_RELEASE + name, tgz, progress,
-             tr("Descargando Ollama (~1,5 GB, solo una vez)"), sha256=sha)
-    out = user_ollama_dir()
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    try:
-        _run(["tar", "--zstd", "-xf", str(tgz), "-C", str(out)], progress, tr("Instalando Ollama…"))
-    finally:
-        tgz.unlink(missing_ok=True)
-
-
 def summary():
     """{cid: status} de todo (para la ventana y los tests)."""
     return {cid: status(cid) for cid in ORDER}
@@ -288,4 +160,4 @@ def describe(cid):
 
 
 __all__ = ["COMPONENTS", "ORDER", "ComponentError", "install", "status", "summary",
-           "describe", "download", "user_ollama_dir"]
+           "describe", "download"]

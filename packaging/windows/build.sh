@@ -3,9 +3,9 @@
 # "MSYS2 UCRT64" con GTK4 + PyGObject instalados (ver packaging/windows/README.md).
 #
 # Todo lo que la app usa va DENTRO del instalador (el usuario no tiene que
-# instalar nada): onnxruntime (recorte IA), Vosk + sounddevice (voz), ffmpeg
-# y ffprobe (vídeos/MP4/stickers) y mpv (sonido del editor). Lo que no se
-# puede empaquetar (Ollama, modelos) se baja con un clic desde la app.
+# instalar nada): onnxruntime (recorte IA), ffmpeg y ffprobe
+# (vídeos/MP4/stickers) y mpv (sonido del editor). El modelo del recorte se
+# baja con un clic desde la app.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 P=mingw-w64-ucrt-x86_64
@@ -16,26 +16,9 @@ pacman -Syuu --noconfirm || true
 pacman -Syuu --noconfirm
 pacman -S --noconfirm --needed \
     $P-pyinstaller $P-pyinstaller-hooks-contrib $P-python-pip \
-    $P-python-sounddevice $P-portaudio $P-python-cffi \
-    $P-python-requests $P-python-tqdm $P-ffmpeg $P-mpv unzip
+    $P-ffmpeg $P-mpv unzip
 
-# Vosk: su wheel oficial de Windows trae libvosk.dll compilada con MinGW,
-# compatible con este Python, pero pip no la acepta por la etiqueta de
-# plataforma: se baja con huella fija y se descomprime a mano.
-SITE=$(python -c "import sysconfig;print(sysconfig.get_paths()['purelib'])")
 mkdir -p build/wheels
-cat > build/wheels/req.txt <<'R'
-vosk==0.3.45 --hash=sha256:6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac
-R
-python -m pip download --require-hashes --no-deps --only-binary=:all: --platform win_amd64 \
-    --python-version 3.12 -r build/wheels/req.txt -d build/wheels
-unzip -o -q build/wheels/vosk-0.3.45-py3-none-win_amd64.whl -d "$SITE"
-python packaging/windows/patch_vosk.py "$SITE/vosk"     # DLL de msvcrt aisladas de las de MSYS2
-cat > build/wheels/req2.txt <<'R'
-srt==3.5.3 --hash=sha256:4884315043a4f0740fd1f878ed6caa376ac06d70e135f306a6dc44632eed0cc0
-R
-python -c 'import srt' 2>/dev/null || \
-    python -m pip install --require-hashes --no-deps --break-system-packages -r build/wheels/req2.txt
 # onnxruntime: el paquete de MSYS2 viene sin su módulo de Python, así que se
 # usa la DLL oficial de Microsoft por su API en C (animalinux/core/ort_capi.py)
 ORT=onnxruntime-win-x64-1.31.1
@@ -46,8 +29,8 @@ if [ ! -f build/ort/onnxruntime.dll ]; then
     unzip -j -o -q build/wheels/$ORT.zip "$ORT/lib/onnxruntime.dll" "$ORT/lib/onnxruntime_providers_shared.dll" "$ORT/LICENSE" -d build/ort
 fi
 ANIMALINUX_ORT_LIB="$(cygpath -w "$PWD/build/ort/onnxruntime.dll")" python -c "
-from animalinux.core import ort_capi; ort_capi.api(); import vosk, sounddevice
-print('onnxruntime (C) OK · vosk OK · sounddevice', sounddevice.__version__)"
+from animalinux.core import ort_capi; ort_capi.api()
+print('onnxruntime (C) OK')"
 
 VERSION=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
 python packaging/windows/make_logo.py

@@ -52,6 +52,24 @@ class CompanionWindow(Gtk.Window):
         hours.append(self._spin("night_end", 0, 23))
         box.append(hours)
 
+        # ── tu ritmo: teclado y clics ────────────────────────────────────
+        box.append(gw.section_title(tr("⌨ Tu teclado y tus clics")))
+        self._switch("react_keys", tr("⌨ Te acompañan mientras escribes"),
+                     tr("Dejan lo que hacen, te miran y asienten con cada tecla. Si escribes rápido y seguido, bailan; tras un buen rato te animan."))
+        self._switch("react_clicks", tr("🖱 Miran hacia donde haces clic"),
+                     tr("Con muchos clics seguidos, la más cercana sale a perseguir el cursor."))
+        self._feel_lbl = Gtk.Label(xalign=0)
+        self._feel_lbl.set_wrap(True)
+        self._feel_lbl.add_css_class("dim-label")
+        box.append(self._feel_lbl)
+        self._feel_btn = Gtk.Button(label=tr("🔑 Dar permiso para sentir el teclado…"))
+        self._feel_btn.add_css_class("suggested-action")
+        self._feel_btn.add_css_class("pill")
+        self._feel_btn.set_halign(Gtk.Align.START)
+        self._feel_btn.connect("clicked", lambda _b: self._grant_input())
+        box.append(self._feel_btn)
+        box.append(gw.note(tr("🔒 Privacidad: AnimaLinux solo sabe QUE tocaste una tecla, nunca cuál. No guarda ni envía nada.")))
+
         # ── juego ────────────────────────────────────────────────────────
         box.append(gw.section_title(tr("A jugar")))
         self._switch("cursor_play", tr("🖱 Juegan con el cursor"),
@@ -85,23 +103,6 @@ class CompanionWindow(Gtk.Window):
         play.set_halign(Gtk.Align.START)
         play.connect("clicked", lambda _b: self._open_match())
         box.append(play)
-
-        # ── hablar ───────────────────────────────────────────────────────
-        box.append(gw.section_title(tr("🗣 Hablar con tu mascota")))
-        box.append(gw.body(tr("Llámala con «oye <nombre>» o con el botón del micrófono y te responde en una nube, con la personalidad que le elijas.")))
-        talk = Gtk.Button(label=tr("🗣 Configurar la charla…"))
-        talk.add_css_class("suggested-action")
-        talk.add_css_class("pill")
-        talk.set_halign(Gtk.Align.START)
-        talk.connect("clicked", lambda _b: self._open_talk())
-        if getattr(self.app, "talk", None) is not None:
-            self._talk_sw = {}
-            self._talk_switch("talk_enabled", tr("🗣 Hablar con las mascotas"),
-                              tr("Apagado: no escuchan, no usan el micrófono y la IA no ocupa memoria."))
-            self._talk_switch("talk_wake", tr("👂 Escuchar «oye <nombre>» (micrófono)"),
-                              tr("Apágalo para liberar el micrófono; el botón del micrófono sigue funcionando."))
-            self._sync_talk()
-        box.append(talk)
 
         # ── Pomodoro ─────────────────────────────────────────────────────
         box.append(gw.section_title(tr("🍅 Pomodoro")))
@@ -203,49 +204,6 @@ class CompanionWindow(Gtk.Window):
         self._box.append(row)
         return sw
 
-    def _talk_switch(self, key, title, hint):
-        """Interruptor que va directo a la charla (brain), no a companion."""
-        from ..talk import brain as brain_mod
-        row = Gtk.Box(spacing=10)
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        col.set_hexpand(True)
-        lbl = Gtk.Label(label=title, xalign=0)
-        lbl.set_wrap(True)
-        col.append(lbl)
-        h = self._dim(hint)
-        h.set_wrap(True)
-        col.append(h)
-        row.append(col)
-        sw = Gtk.Switch(valign=Gtk.Align.CENTER)
-        sw.set_active(bool(brain_mod.cfg(key)))
-        sw.connect("notify::active", lambda s, _p: self._set_talk(key, s.get_active()))
-        row.append(sw)
-        self._box.append(row)
-        self._talk_sw[key] = sw
-        return sw
-
-    def _set_talk(self, key, value):
-        from ..talk import brain as brain_mod
-        brain = getattr(self.app, "talk", None)
-        if brain is None or bool(brain_mod.cfg(key)) == bool(value):
-            return
-        if key == "talk_wake":
-            brain.set_listening(value)          # prenderla también activa la charla
-        else:
-            settings.set_val(key, bool(value))
-            brain.apply()
-        self._sync_talk()
-
-    def _sync_talk(self):
-        from ..talk import brain as brain_mod
-        for key, sw in getattr(self, "_talk_sw", {}).items():
-            v = bool(brain_mod.cfg(key))
-            if sw.get_active() != v:
-                sw.set_active(v)
-        sw = getattr(self, "_talk_sw", {}).get("talk_wake")
-        if sw is not None:
-            sw.get_parent().set_sensitive(bool(brain_mod.cfg("talk_enabled")))
-
     def _spin(self, key, lo, hi, step=1):
         sp = Gtk.SpinButton(adjustment=Gtk.Adjustment(
             value=int(comp_mod.cfg(key) or 0), lower=lo, upper=hi,
@@ -267,18 +225,14 @@ class CompanionWindow(Gtk.Window):
         MatchWindow(self.app, parent=self.get_transient_for()).present()
         self.close()
 
-    def _open_talk(self):
-        if getattr(self.app, "talk", None) is None:
-            return
-        from .talk_dialog import TalkWindow
-        TalkWindow(self.app, parent=self.get_transient_for()).present()
-
     def _set(self, key, value):
         settings.set_val(key, value)
         c = self._comp()
         if c is not None:
             c.apply_moods()
             c._update_dnd()
+            c.apply_input()
+            self._refresh_feel()
 
     def _play(self, kind):
         c = self._comp()
@@ -286,8 +240,55 @@ class CompanionWindow(Gtk.Window):
         self._game_msg.set_text("" if ok else tr(
             "Hacen falta dos mascotas despiertas en modo Vida (y para las escondidas, una ventana que llegue hasta el suelo)."))
 
+    def _refresh_feel(self):
+        c = self._comp()
+        if c is None or not hasattr(self, "_feel_lbl"):
+            return
+        st, src = c.input_status()
+        on = bool(comp_mod.cfg("react_keys") or comp_mod.cfg("react_clicks"))
+        if getattr(self, "_granting", False):
+            text = tr("Esperando tu contraseña…")
+        elif not on:
+            text = ""
+        elif st == "ok":
+            text = tr("✅ Funcionando.")
+        elif st == "no_permission":
+            text = tr("En Wayland ningún programa siente el teclado sin permiso. Dale a tu usuario permiso para leerlo (grupo «input», el mismo que usan ydotool o los atajos globales): te pedirá tu contraseña una sola vez.")
+        else:
+            text = tr("Este equipo no deja sentir el teclado (no se encontró ninguno).")
+        self._feel_lbl.set_text(text)
+        self._feel_lbl.set_visible(bool(text))
+        self._feel_btn.set_visible(on and st == "no_permission" and not getattr(self, "_granting", False))
+
+    def _grant_input(self):
+        import subprocess
+        import threading
+        from ..core import inputfeel
+        self._granting = True
+        self._refresh_feel()
+
+        def work():
+            try:
+                r = subprocess.run(inputfeel.grant_command(), capture_output=True, timeout=300)
+                ok = r.returncode == 0
+            except Exception:  # noqa: BLE001
+                ok = False
+            GLib.idle_add(done, ok)
+
+        def done(ok):
+            self._granting = False
+            c = self._comp()
+            if ok and c is not None:
+                c.feel.restart()
+            self._refresh_feel()
+            if not ok:
+                self._feel_lbl.set_text(tr("No se dio el permiso (¿cancelaste?). Puedes intentarlo otra vez."))
+                self._feel_lbl.set_visible(True)
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
     def _refresh(self):
-        self._sync_talk()
+        self._refresh_feel()
         c = self._comp()
         if c is None:
             return True

@@ -166,7 +166,7 @@ case ":$PATH:" in
         ;;
 esac
 echo ""
-echo "   Lo que falte (IA para hablar, voz, Whisper…) se instala con un clic"
+echo "   Lo que falte (recorte de fondo, ffmpeg, mpv) se instala con un clic"
 echo "   desde el botón «Complementos» de la app."
 echo ""
 echo "   Si 'animalinux' no se encuentra, añade ~/.local/bin al PATH."

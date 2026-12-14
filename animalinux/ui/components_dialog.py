@@ -125,7 +125,4 @@ class ComponentsWindow(Gtk.Window):
         self._busy = False
         self._err.set_text("\n".join(errs))
         self._refresh()
-        talk = getattr(self.app, "talk", None)
-        if talk is not None:
-            talk.refresh_status()
         return False

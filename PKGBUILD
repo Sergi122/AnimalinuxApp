@@ -24,14 +24,7 @@ depends=(
     'python-onnxruntime'   # recorte de fondo con IA (el modelo se baja solo)
     'ffmpeg'               # importar vídeos, exportar MP4 y stickers
     'mpv'                  # sonido en el editor de animación
-    'python-vosk'          # hablarle a la mascota con la voz
-    'ollama'               # IA local para que te responda
     'libwnck3'             # bordes de ventana y pantalla completa en X11
-    'python-pip'           # Whisper se instala solo con un clic desde la app
-)
-optdepends=(
-    'ollama-cuda: la IA de la mascota en la tarjeta NVIDIA (mucho más rápida; la app lo instala con un clic)'
-    'pipewire: leer el micrófono con pw-record (o pulseaudio/alsa-utils)'
 )
 makedepends=(
     'python-build'

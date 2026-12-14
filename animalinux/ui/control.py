@@ -173,6 +173,17 @@ class ControlWindow(Gtk.ApplicationWindow):
         chip.add_css_class("chip")
         chip.set_valign(Gtk.Align.CENTER)
         hb.append(chip)
+        # lo que gasta la app ahora mismo (todas las mascotas incluidas)
+        from ..core.selfusage import Usage
+        self._usage = Usage()
+        self._usage_chip = Gtk.Label()
+        self._usage_chip.add_css_class("chip")
+        self._usage_chip.set_valign(Gtk.Align.CENTER)
+        self._usage_chip.set_tooltip_text(tr("Lo que gasta AnimaLinux ahora mismo, con todas tus mascotas: procesador (100 % = un núcleo) y memoria."))
+        hb.append(self._usage_chip)
+        self._usage_tick()
+        uid = GLib.timeout_add_seconds(3, self._usage_tick)
+        self.connect("destroy", lambda *_: GLib.source_remove(uid))
 
         sp = Gtk.Box(); sp.set_hexpand(True); hb.append(sp)
 
@@ -203,8 +214,7 @@ class ControlWindow(Gtk.ApplicationWindow):
                         self._show_companion, label=tr("Compañía")))
         hb.append(ghost("trophy", tr("Deportes: fútbol, vóley, básquet, ping-pong y tenis contra tus mascotas"),
                         lambda: self.app.show_match_menu(), label=tr("Deportes")))
-        hb.append(self._build_talk_toggle())
-        hb.append(ghost("import", tr("Complementos: descarga e instala con un clic lo que necesitan la IA, la voz y los vídeos"),
+        hb.append(ghost("import", tr("Complementos: descarga e instala con un clic lo que necesitan el recorte de fondo, los vídeos y el sonido"),
                         lambda: self.app.show_components(), label=tr("Complementos")))
         hb.append(ghost("help", t("help_tip"), lambda: self._show_tour(force=True)))
         hb.append(ghost("settings", t("settings_title"), self._show_settings_dialog))
@@ -1594,55 +1604,19 @@ class ControlWindow(Gtk.ApplicationWindow):
         box.append(btn_row)
         dlg.present()
 
-    # ── Botón «Hablar» (prende/apaga la charla con las mascotas) ────────────
-    def _build_talk_toggle(self):
-        """Un clic apaga el modo hablar (micrófono, «oye <nombre>», IA fuera de
-        la memoria); otro clic lo vuelve a prender con lo que tenías."""
-        b = Gtk.ToggleButton()
-        box = Gtk.Box(spacing=6)
-        box.append(Gtk.Label(label="🗣"))
-        self._talk_lbl = Gtk.Label()
-        box.append(self._talk_lbl)
-        b.set_child(box)
-        b.add_css_class("ghost"); b.add_css_class("pill"); b.add_css_class("talk-toggle")
-        self._talk_btn = b
-        self._talk_sync()
-        b.connect("toggled", self._on_talk_toggled)
-        brain = getattr(self.app, "talk", None)
-        if brain is not None:
-            cb = lambda: GLib.idle_add(lambda: (self._talk_sync(), False)[1])
-            brain.on_status(cb)
-            self.connect("destroy", lambda *_: brain.off_status(cb))
-        return b
+    def _usage_tick(self):
+        pct, mb = self._usage.sample()
+        if mb is None:
+            self._usage_chip.set_visible(False)
+            return True
+        cpu = "…" if pct is None else f"{pct:.1f}".replace(".", "," if self._decimal_comma() else ".")
+        self._usage_chip.set_label(tr("⚡ {cpu} % CPU · {mb} MB", cpu=cpu, mb=int(round(mb))))
+        return True
 
-    def _talk_on(self):
-        from ..talk import brain as brain_mod
-        return bool(brain_mod.cfg("talk_enabled"))
-
-    def _talk_sync(self):
-        b = getattr(self, "_talk_btn", None)
-        if b is None:
-            return
-        on = self._talk_on()
-        self._talk_lbl.set_label(tr("Hablar: sí") if on else tr("Hablar: no"))
-        b.set_tooltip_text(tr("Modo hablar con las mascotas encendido · clic para apagarlo")
-                           if on else
-                           tr("Modo hablar con las mascotas apagado · clic para encenderlo"))
-        if b.get_active() != on:
-            self._talk_syncing = True
-            b.set_active(on)
-            self._talk_syncing = False
-
-    def _on_talk_toggled(self, b):
-        if getattr(self, "_talk_syncing", False):
-            return
-        on = b.get_active()
-        brain = getattr(self.app, "talk", None)
-        from .. import settings
-        settings.set_val("talk_enabled", on)
-        if brain is not None:
-            brain.apply()
-        self._talk_sync()
+    @staticmethod
+    def _decimal_comma():
+        from .. import i18n
+        return i18n.get_language() not in ("en", "ja", "zh")
 
     def _show_companion(self):
         from .companion_dialog import CompanionWindow

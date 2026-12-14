@@ -10,6 +10,9 @@ las órdenes que cada mascota sabe cumplir y el tick de esos estados nuevos:
   startle()          llegó una notificación: «!», brinquito y mira arriba
   say(t) / set_sign  globo de texto temporal / cartel fijo (Pomodoro)
   stretch()          se estira (descanso del Pomodoro)
+  work_beat(n, lado) tocaste una tecla: te mira y asiente (en racha, baila)
+  glance(x, botón)   hiciste clic: mira hacia allí
+  cheer(t) / welcome(t)  te anima tras un rato escribiendo / te saluda al volver
   chase(x, modo)     ir hacia un punto: cursor, juguete u otra mascota
   flee(x)            huir de otra mascota (jugando a pillarse)
   hide_at(x)         esconderse detrás de una ventana (escondidas)
@@ -27,17 +30,17 @@ import time
 from gi.repository import GLib
 
 from . import bubble as _bubble
-
-Cloud_CPS = _bubble.Cloud.CPS
+from .clock import Clock
 
 # poses opcionales nuevas (ver folderimport.KNOWN_POSES y la guía del panel)
 EXTRA_POSES = ("dance", "tired", "worried", "surprised", "stretch")
 
 # estados que maneja este módulo (no los toca el tick de LiveAnimationMixin)
 STATES = frozenset({"dance", "chase", "flee", "look_up", "stretch",
-                    "to_hide", "hidden", "seek_sleep", "count", "talk"})
-TALK_MAX_TICKS = 600    # red de seguridad: ~36 s quieta hablando como mucho
-CLOUD_STUCK_S = 25      # nube «escuchando/pensando» sin respuesta: se cierra
+                    "to_hide", "hidden", "seek_sleep", "count", "work"})
+# desde qué estados deja lo que hace para acompañarte mientras escribes
+WORK_FROM = frozenset({"idle", "rest", "walk", "look_up", "work"})
+WORK_TICKS = 24         # ~1,4 s sin teclas y deja de «trabajar» contigo
 
 CHASE_TTL = 90          # ticks (~5 s) sin nuevas órdenes → abandona
 SPEED_RUN = 6           # px/tick base al correr (se escala por tamaño)
@@ -89,11 +92,14 @@ class CompanionMixin:
     _hidden_layer = False
     _sleep_x = None
     _stretch_t = 0
-    _cloud = None           # bubble.Cloud mientras hablas con ella
-    _cloud_id = 0
-    _cloud_last = 0.0
-    _cloud_hold = 0.0       # instante en que la nube se cierra sola
-    _cloud_size = None
+    _beat_t0 = -1000        # tick del último compás (tecla)
+    _beat_k = 0.0
+    _beat_side = 1
+    _beat_level = 0
+    _beat_n = 0
+    _hop_beat = 0
+    _bop = None             # (fuerza, lado, instante) del rebote de las GIF
+    _bop_id = None
 
     # ───────────────────────── utilidades ──────────────────────────────────
     def _pose_or(self, *names):
@@ -120,8 +126,6 @@ class CompanionMixin:
 
     # ───────────────────────── globos / cartel ─────────────────────────────
     def _show_bubble(self, b):
-        if self._cloud is not None and b is not self._cloud:
-            return                       # la nube de la charla manda
         self._paintable.set_bubble(b)
         need = 0
         if b is not None:
@@ -157,110 +161,6 @@ class CompanionMixin:
         self._sign_bubble = _bubble.render(text, "sign") if text else None
         if self._say_bubble is None:
             self._show_bubble(self._sign_bubble)
-
-    # ───────────────────────── hablar: nube animada ────────────────────────
-    def talk_listen(self):
-        """Te oyó llamarla: levanta la cabeza y abre la nube con «…»."""
-        self._cloud_open("listen")
-
-    def talk_think(self):
-        self._cloud_open("think")
-
-    def talk_say(self, text, final=True):
-        """Escribe `text` en la nube (crece si llega en trozos). final=True:
-        se queda un rato proporcional al texto y se cierra sola."""
-        self._cloud_open("say", text)
-        if final:
-            secs = 3.2 + len(text) / Cloud_CPS + len(text) * 0.045
-            self._cloud_hold = time.monotonic() + min(14.0, secs)
-            self._talk_hop()
-        else:
-            self._cloud_hold = 0.0
-
-    def talk_close(self):
-        if self._cloud is not None:
-            self._cloud.close()
-
-    def is_talking(self):
-        return self._cloud is not None
-
-    def _cloud_open(self, mode, text=""):
-        if self._cloud is None or self._cloud.closing_at is not None:
-            self._cloud = _bubble.Cloud(mode, text)
-            self._cloud_size = None
-            frac = _top_gap(getattr(self._paintable, "_tex", None))
-            self._cloud.head_frac = frac
-            self._cloud.head_px = frac * self._cat_h
-        else:
-            self._cloud.set(mode, text)
-        self._cloud_hold = 0.0
-        self._talk_pose(mode)
-        self._cloud_relayout()
-        if not self._cloud_id:
-            self._cloud_last = time.monotonic()
-            self._cloud_id = GLib.timeout_add(33, self._cloud_tick)
-
-    def _talk_pose(self, mode):
-        if self.mode != "life" or self.is_busy() and self._state != "talk":
-            return
-        if self._state == "sleep":
-            self._wake_soft()
-        if self._state != "talk":
-            self._state = "talk"
-            self._speed = 0
-            self._chase_x = None
-        self._state_ttl = TALK_MAX_TICKS
-        self._set_pose(self._pose_or("greet", "idle") if mode == "listen"
-                       else self._pose_or("idle"))
-
-    def _talk_hop(self):
-        if self.mode == "life" and self._state == "talk" and self._on_ground():
-            self._squash(1.08, 0.9)
-
-    def _cloud_relayout(self):
-        c = self._cloud
-        if c is None:
-            return
-        half = c.size()[0] / 2.0
-        cx = self._x + self._cat_w / 2.0
-        lo, hi = half + 4, self._screen_w - half - 4
-        want = min(max(cx, lo), hi) if hi > lo else cx
-        c.shift_x = want - cx
-        size = c.size()
-        if size != self._cloud_size:
-            self._cloud_size = size
-            self._show_bubble(c)
-
-    def _cloud_tick(self):
-        c = self._cloud
-        if c is None:
-            self._cloud_id = 0
-            return False
-        now = time.monotonic()
-        dt, self._cloud_last = now - self._cloud_last, now
-        c.step(dt)
-        if c.closing_at is None and self._cloud_hold and now >= self._cloud_hold \
-                and c.typing_done():
-            c.close()
-        # red de seguridad: escuchando/pensando sin respuesta (micrófono que
-        # falló, IA colgada…) no se queda abierta para siempre
-        if c.closing_at is None and c.mode in ("listen", "think") \
-                and now - c.mode_t > CLOUD_STUCK_S:
-            c.close()
-        if c.finished():
-            self._cloud = None
-            self._cloud_id = 0
-            self._cloud_hold = 0.0
-            self._cloud_size = None
-            self._show_bubble(self._say_bubble or self._sign_bubble)
-            if self._state == "talk":
-                self._state = "rest"
-                self._rest_ttl = random.randint(6, 14)
-                self._set_pose(self._pose_or("idle"))
-            return False
-        self._cloud_relayout()
-        self._paintable.invalidate_contents()
-        return True
 
     # ───────────────────────── reacciones al sistema ───────────────────────
     def set_mood(self, mood):
@@ -311,6 +211,117 @@ class CompanionMixin:
         self._speed = 0
         self._idle_accum = 0
         self._set_pose(self._pose_or("dance", "idle"))
+
+    # ───────────────────────── tu ritmo: teclado y clics ───────────────────
+    def work_beat(self, level, side):
+        """Tocaste una tecla (cuál, no se sabe). Modo Vida: deja lo que hacía
+        si no era importante, te mira y asiente; con más ritmo asiente más
+        fuerte y en racha (level 2) baila con su pose «dance» si la tiene.
+        GIF: un rebote."""
+        if self._paused or self._dragging:
+            return
+        if self.mode != "life":
+            if self.mode != "toy":
+                self._gif_bop((0.55, 0.85, 1.2)[level], side)
+            return
+        st = self._state
+        if st == "dance":                  # ya baila con tu música: marca el compás
+            self._squash(1.03, 0.95)
+            return
+        if st not in WORK_FROM or self.is_busy():
+            return
+        if st != "work":
+            self._state = "work"
+            self._speed = 0
+            self._chase_x = None
+        self._idle_accum = 0
+        self._beat_level = level
+        self._beat_side = side
+        self._beat_t0 = self._body_t
+        self._beat_k = (0.6, 1.0, 1.4)[level]
+        self._beat_n += 1
+        self._state_ttl = WORK_TICKS
+        self._set_pose(self._pose_or("dance", "idle") if level >= 2 else self._pose_or("idle"))
+        if level >= 2 and self._beat_n - self._hop_beat >= 18 and random.random() < 0.08:
+            # en racha: de vez en cuando (y cada una a su aire) un brinquito
+            # de alegría en el sitio
+            self._hop_beat = self._beat_n
+            self._state = "jump"
+            self._jump_vy = -6 * self._phys_k
+            self._squash(0.9, 1.1)
+
+    def glance(self, lx, button=1):
+        """Clic en el escritorio (lx = X local del monitor): mira hacia allí.
+        Clic derecho: ladea más la cabeza, como «¿y eso?»."""
+        if self._paused or self._dragging:
+            return
+        right = lx > self.center_x()
+        if self.mode != "life":
+            if self.mode != "toy":
+                self._gif_bop(0.4, 1 if right else -1)
+            return
+        if self.is_busy() or self._state in ("sleep", "seek_sleep", "stretch"):
+            return
+        if self._state in ("idle", "rest", "work", "look_up", "dance"):
+            self.face_toward(lx)
+        tilt = 9 if button == 3 else 5
+        self._lean_to(tilt if right else -tilt)
+        self._squash(0.97, 1.05)
+
+    def cheer(self, text):
+        """Te anima tras un buen rato escribiendo: brinquito + globo."""
+        if self.mode == "life" and not self.is_busy() and self._state != "sleep":
+            self._state = "jump"
+            self._jump_vy = -9 * self._phys_k
+            self._squash(0.86, 1.16)
+            self._set_pose(self._pose_or("greet", "jump"))
+        elif self.mode != "life":
+            self._gif_bop(1.6, 1)
+        self.say(text, 4.5)
+
+    def welcome(self, text):
+        """Volviste tras un rato lejos: se despereza y te saluda."""
+        if self.mode == "life" and not self.is_busy():
+            if self._state == "sleep":
+                self._wake_soft()
+            self.stretch()
+        elif self.mode != "life":
+            self._gif_bop(1.4, 1)
+        self.say(text, 4)
+
+    def poke(self):
+        """Clic sobre una mascota GIF: da un saltito y un corazón."""
+        self._gif_bop(1.8, random.choice((-1, 1)))
+        self.say("♥", 1.3)
+
+    def _gif_bop(self, k, side):
+        self._bop = (k, side, time.monotonic())
+        if self._bop_id is None:
+            self._bop_id = Clock.get().every(33, self._bop_tick)
+
+    def _bop_tick(self):
+        b = self._bop
+        if b is None or self.mode == "life":
+            self._bop_id = None
+            return False
+        k, side, t0 = b
+        e = math.exp(-(time.monotonic() - t0) / 0.12)
+        if e < 0.03:
+            self._paintable.set_squash(1.0, 1.0)
+            self._paintable.set_lean(0.0)
+            self._bop = None
+            self._bop_id = None
+            return False
+        ke = k * e
+        self._paintable.set_squash(round(1.0 + 0.04 * ke, 3), round(1.0 - 0.08 * ke, 3))
+        self._paintable.set_lean(round(4.0 * side * ke, 2))
+        return True
+
+    def _end_work(self):
+        """Dejaste de escribir: se queda mirándote un momento."""
+        self._state = "look_up"
+        self._state_ttl = random.randint(14, 28)
+        self._set_pose(self._pose_or("idle"))
 
     # ───────────────────────── perseguir / huir ────────────────────────────
     def chase(self, tx, mode="cursor", run=True):
@@ -506,12 +517,10 @@ class CompanionMixin:
         if st == "hidden":
             return True
 
-        if st == "talk":
+        if st == "work":
             self._state_ttl -= 1
-            if self._state_ttl <= 0 or self._cloud is None:
-                self._state = "rest"
-                self._rest_ttl = 6
-                self._set_pose(self._pose_or("idle"))
+            if self._state_ttl <= 0:
+                self._end_work()
             return True
 
         self._chase_ttl -= 1
@@ -587,15 +596,14 @@ class CompanionMixin:
             return 1.0 + (1.0 - sy) * 0.8, sy, 7.0 * math.sin(p) + 4 * self._dir, 0.07 * air
         if st == "count":
             return 1.0, 1.0, 0.0, 0.0
-        if st == "talk":
-            c = self._cloud
-            if c is not None and c.mode == "say" and not c.typing_done():
-                b = abs(math.sin(t * 1.9))           # «habla»: rebotito
-                return 1.0 + 0.025 * b, 1.0 - 0.04 * b, 0.0, 0.02 * b
-            if c is not None and c.mode == "listen":
-                return 1.0, 1.0, (-6.0 if not self._facing_left else 6.0), 0.0
-            b = math.sin(t * 0.6)
-            return 1.0 + 0.01 * b, 1.0 - 0.015 * b, 0.0, 0.0
+        if st == "work":
+            # asiente con cada tecla (cabeceo que se apaga en ~0,2 s) hacia un
+            # lado y al siguiente hacia el otro; entre teclas, se mece
+            dt = t - self._beat_t0
+            k = self._beat_k * (math.exp(-dt / 1.7) if dt >= 0 else 0.0)
+            sway = (1.2, 2.0, 3.5)[self._beat_level] * math.sin(t * 0.16)
+            lift = 0.025 * k if self._beat_level >= 2 else 0.0
+            return 1.0 + 0.035 * k, 1.0 - 0.075 * k, 6.0 * k * self._beat_side + sway, lift
         if st in ("idle", "rest"):
             if self._mood == "tired":                 # jadea, cabizbaja
                 b = math.sin(t * 0.9)

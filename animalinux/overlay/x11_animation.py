@@ -609,6 +609,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
                 GLib.idle_add(lambda: self._app.manager.remove_toy(self.anim["id"]) and False)
             else:
                 self.kick(random.choice((-1, 1)), 0.6)
+        else:
+            self.poke()                       # GIF: saltito y corazón
 
     def _poll_grab_cursor(self):
         """Durante el agarre por enojo (no el berrinche por aburrimiento, que

@@ -3,7 +3,8 @@
 Mascotas animadas en tu escritorio, con editor de **píxeles** estilo Aseprite y
 editor de **animación** estilo Toon Boom Harmony. Importa un GIF/vídeo o dibuja
 tus propias poses, quita el fondo y deja solo la mascota flotando sobre el
-escritorio. Múltiples mascotas, física de rebote, saludos, emociones y más.
+escritorio. Varias mascotas a la vez, física de rebote, saludos, emociones,
+deportes, y te acompañan mientras escribes. Gratis y de código abierto (MIT).
 
 Funciona en **Hyprland/Sway** (Wayland, vía wlr-layer-shell) y también en
 **GNOME, Cinnamon, MATE y Xfce** (Ubuntu, Linux Mint, Fedora Workstation...):
@@ -25,7 +26,8 @@ configurar nada.
 | **Editor de animación** | Estilo Toon Boom Harmony: capas raster y vectoriales, hoja de exposición, papel cebolla, mesa de luz, cámara animada, 12 pinceles, audio, GIF/MP4/PNG |
 | **Overlay** | Ventana layer-shell transparente por mascota, 6 poses, física real |
 | **Packs (.alpack)** | Importar/exportar personajes completos con todas sus poses |
-| **Hablar con la mascota** | «oye <nombre>» (o «ey»/«hey») o botón de micrófono; responde en una nube animada con su personalidad (amable, malhablada, sarcástica, dramática, tímida, presumida). IA local con Ollama o, si el equipo no da, frases escritas (905 por idioma, 7 idiomas). Todo en tu equipo |
+| **Tu teclado y tus clics** | Mientras escribes, las mascotas dejan lo que hacen, te miran y asienten con cada tecla; si vas rápido y seguido, bailan, y tras un buen rato te animan. Al hacer clic miran hacia allí. **Solo detecta QUE escribes, nunca QUÉ escribes** (ver abajo) |
+| **Ligera** | La cabecera muestra en vivo cuánto gasta la app (CPU y memoria, con todas las mascotas) |
 
 ---
 
@@ -66,23 +68,26 @@ sudo pacman -S python python-gobject gtk4 python-pillow python-numpy \
 # Para las funciones (con el paquete de AUR vienen solas; si falta algo,
 # el botón «Complementos» de la app lo instala con un clic)
 sudo pacman -S mpv ffmpeg python-onnxruntime-cpu   # audio, MP4 y recorte IA
-sudo pacman -S ollama python-vosk                  # hablar con la mascota (IA + voz)
 ```
 
-### Hablar con la mascota
+### Tu teclado y tus clics: qué se detecta y qué no
 
-Compañía → **🗣 Configurar la charla…**
+Compañía → **⌨ Tu teclado y tus clics** (se puede apagar).
 
-- **Requisitos de la IA**: la app revisa el equipo y avisa. Con 8 GB de RAM y
-  4 núcleos (AVX2) va bien el modelo Gemma 3 4B (3,4 GB, ~3 s en frío y ~1,5 s
-  después en CPU). Con menos, el liviano (Gemma 3 1B, 0,8 GB) o las frases
-  escritas, que funcionan en cualquier equipo y sin internet.
-- **Voz**: Vosk, modelo pequeño de tu idioma (32–50 MB, se descarga con huella
-  SHA-256). En español «oye <nombre>» es lo más fiable (100 % en pruebas; «ey» ~80 %). Escuchar gasta ~4–7 % de un núcleo y ~130 MB de RAM,
-  que se liberan al apagarlo. El audio nunca se guarda ni sale del equipo.
-- **Privacidad**: Ollama corre solo en `127.0.0.1` (la app lo arranca y lo
-  apaga ella misma) y el historial de la charla vive solo en RAM.
-- Atajo de teclado en Hyprland: `bind = SUPER, T, exec, animalinux --talk`
+- **Solo se detecta QUE tocaste una tecla, nunca CUÁL.** El código de la tecla
+  se descarta en el mismo instante en que se lee (`animalinux/core/inputfeel.py`):
+  no se guarda, no se cuenta por tecla, no se escribe en ningún archivo y no
+  sale de tu equipo. De los clics solo se usa el botón (izquierdo, medio o
+  derecho) para que la mascota mire hacia el cursor.
+- **Wayland** (Hyprland, Sway, GNOME, KDE): por seguridad, ningún programa
+  siente el teclado sin permiso. La app lee `/dev/input`, para lo que tu usuario
+  necesita estar en el grupo `input` (el mismo que usan ydotool o los atajos
+  globales). Si no lo está, la ventana Compañía ofrece el botón **Dar permiso**,
+  que pide tu contraseña con `pkexec`. Ten en cuenta que ese grupo deja leer el
+  teclado a cualquier programa de tu usuario, no solo a AnimaLinux.
+- **X11** (sesiones Xorg de GNOME, Cinnamon, MATE, Xfce): no hace falta nada.
+- **Windows (AnimaWin)**: ni siquiera mira las teclas: el sistema solo le dice
+  *cuándo* hubo actividad y, si el ratón no se movió, fue el teclado.
 
 ### Reinstalar después de editar el código
 
@@ -145,8 +150,6 @@ animalinux --show
 animalinux --show     # abrir ventana de configuración
 animalinux --daemon   # solo el servicio en segundo plano (autostart)
 animalinux --quit     # cerrar todo
-animalinux --talk     # hablar con la mascota (escucha una frase)
-animalinux --talk-type  # escribirle a la mascota
 ```
 
 ---

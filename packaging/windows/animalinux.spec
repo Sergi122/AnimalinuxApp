@@ -14,21 +14,13 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules  # no
 GI_MODULES = ['Gtk', 'Gdk', 'Gsk', 'GLib', 'Gio', 'GObject', 'GdkPixbuf',
               'Graphene', 'Pango', 'PangoCairo', 'GdkWin32', 'cairo']
 hidden = collect_submodules('animalinux') + ['gi', 'cairo'] + \
-    [f'gi.repository.{m}' for m in GI_MODULES] + \
-    ['vosk', 'vosk.vosk_cffi', '_cffi_backend', 'cffi', 'srt', 'requests', 'tqdm', 'sounddevice']
+    [f'gi.repository.{m}' for m in GI_MODULES]
 
-# Complementos que vienen dentro (ver build.sh): onnxruntime (recorte IA, abajo),
-# Vosk (voz; carga libvosk.dll desde su propia carpeta con ruta absoluta) y
-# PortAudio para sounddevice (micrófono).
-import vosk as _vosk  # noqa: E402
-_vdir = os.path.dirname(_vosk.__file__)
-binaries = [(f, 'vosk') for f in glob.glob(os.path.join(_vdir, '*.dll'))]
+# Complemento que viene dentro (ver build.sh): onnxruntime (recorte IA).
 # onnxruntime.dll oficial (build.sh la baja a build/ort) → _internal/onnxruntime_capi
-binaries += [(f, 'onnxruntime_capi') for f in glob.glob(os.path.join(ROOT, 'build', 'ort', '*.dll'))]
+binaries = [(f, 'onnxruntime_capi') for f in glob.glob(os.path.join(ROOT, 'build', 'ort', '*.dll'))]
 if not any(d == 'onnxruntime_capi' for _f, d in binaries):
     raise SystemExit('falta build/ort/onnxruntime.dll (ver build.sh)')
-_bin = os.path.dirname(sys.executable)
-binaries += [(f, '.') for f in glob.glob(os.path.join(_bin, 'libportaudio*.dll'))]
 
 a = Analysis(
     [os.path.join(SPECPATH, 'run_animalinux.py')],
