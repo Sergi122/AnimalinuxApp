@@ -114,6 +114,7 @@ def _ev(typ, code, value):
     return struct.pack("llHHi", 0, 0, typ, code, value)
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="evdev y tuberías con nombre solo existen en Linux")
 def test_evdev_reader_counts_presses_only_and_maps_mouse_buttons(tmp_path, monkeypatch):
     """El hilo real lee eventos con el formato del kernel desde una tubería."""
     fifo = tmp_path / "event99"
