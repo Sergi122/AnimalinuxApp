@@ -215,10 +215,12 @@ def test_streak_dances_and_pause_ends_with_a_look():
     p = _pet("idle")
     p.work_beat(rhythm.STREAK, 1)
     assert p._pose == "dance"
-    for _ in range(40):
+    for _ in range(40):                                      # ~1,4 s sin teclas
         p._companion_tick()
+        if p._state != "work":
+            break
     assert p._state == "look_up"                             # paraste: te mira
-    for _ in range(40):
+    for _ in range(40):                                      # la mirada dura 14-28
         p._companion_tick()
     assert p._state == "idle"                                # y vuelve a lo suyo
 
