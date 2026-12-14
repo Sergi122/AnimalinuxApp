@@ -10,6 +10,8 @@ cuadros y qué hacer en cada pose.
 from .i18n import N_, tr
 
 GUIDED_ORDER = ["default", "idle", "walk", "greet", "jump", "angry", "grab"]
+# mascota «Contador» (ver core/counter.py): quieta + pulsar tecla + clic
+COUNTER_ORDER = ["default", "key", "click"]
 
 # Consejos generales que aplican a cualquier pose (se muestran al principio)
 GENERAL_TIPS = [
@@ -96,6 +98,41 @@ TIPS = {
             N_("Expresión furiosa o traviesa — que se note que tiene el control."),
         ],
     },
+    "key": {
+        "titulo": N_("Pulsar una tecla (Contador)"),
+        "frames": 2,
+        "tips": [
+            N_("Cada tecla que tocas avanza UN cuadro de esta pose; si paras, termina sola y vuelve a «default»."),
+            N_("2 cuadros alternando pata izquierda / pata derecha ya se ven como si tecleara a tu ritmo."),
+            N_("Dibuja el teclado o el escritorio en TODOS los cuadros (también en «default») para que no salte."),
+            N_("Opcional: «key_left» y «key_right» para la pata que pulsa según la mitad del teclado."),
+        ],
+    },
+    "key_left": {
+        "titulo": N_("Tecla con la pata izquierda (Contador)"),
+        "frames": 1,
+        "tips": [
+            N_("Se usa con las teclas de la mitad izquierda del teclado (Q, A, Z, 1–5…)."),
+            N_("1–2 cuadros: la pata baja sobre el teclado."),
+        ],
+    },
+    "key_right": {
+        "titulo": N_("Tecla con la pata derecha (Contador)"),
+        "frames": 1,
+        "tips": [
+            N_("Se usa con las teclas de la mitad derecha del teclado (P, L, Enter…)."),
+            N_("1–2 cuadros: la pata baja sobre el teclado."),
+        ],
+    },
+    "click": {
+        "titulo": N_("Clic del mouse (Contador)"),
+        "frames": 4,
+        "tips": [
+            N_("Cada clic avanza un cuadro y, si no haces más, la pose se ve entera y vuelve a «default»."),
+            N_("Cuenta una pequeña historia: la pata baja, algo reacciona (un ratón que huye…), y vuelve."),
+            N_("El primer cuadro es el golpe: que se note aunque hagas un solo clic."),
+        ],
+    },
 }
 
 
@@ -112,9 +149,9 @@ def tip_for(pose):
             "tips": [tr(x) for x in raw["tips"]]}
 
 
-def next_missing(poses_done):
+def next_missing(poses_done, mode=None):
     N_("""Sugiere la siguiente acción a crear, en orden recomendado.""")
-    for p in GUIDED_ORDER:
+    for p in (COUNTER_ORDER if mode == "counter" else GUIDED_ORDER):
         if p not in poses_done:
             return p
     return None

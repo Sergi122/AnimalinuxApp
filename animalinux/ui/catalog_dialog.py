@@ -214,7 +214,8 @@ class CatalogWindow(Gtk.Window):
         if p["kind"] == "alpack":
             aid = self.app.import_pack(str(path))
             poses = lib.animations.get(aid, {}).get("poses", [])
-            lib.update(aid, mode="life" if len(poses) > 1 else "gif")
+            from ..core import counter as _counter
+            lib.update(aid, mode=_counter.detect_mode(poses, lib.animations.get(aid, {}).get("mode")))
         else:
             from ..core import image_processor as importer
             aid = lib.new_id()

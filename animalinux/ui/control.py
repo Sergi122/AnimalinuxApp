@@ -13,6 +13,7 @@ from gi.repository import Gtk, GLib, Gdk, Gio
 
 from .. import __version__
 from ..core import image_processor as importer
+from ..core import counter as _counter
 from ..core import gpu
 from ..overlay import BACKEND
 from ..backends import current as _backend_mod
@@ -235,7 +236,8 @@ class ControlWindow(Gtk.ApplicationWindow):
         seg.add_css_class("seg")
         self._seg = {}
         first = None
-        for fid, key in (("all", "f_all"), ("life", "tab_vida"), ("gif", "tab_normal")):
+        for fid, key in (("all", "f_all"), ("life", "tab_vida"), ("counter", "tab_counter"),
+                         ("gif", "tab_normal")):
             b = Gtk.ToggleButton(label=t(key))
             b.set_focus_on_click(False)
             if first is None:
@@ -356,16 +358,17 @@ class ControlWindow(Gtk.ApplicationWindow):
         self._query = entry.get_text().strip().lower()
         self._apply_filter()
 
+    @staticmethod
+    def _kind(a):
+        """«life» | «counter» | «gif» (todo lo demás)."""
+        m = a.get("mode")
+        return m if m in ("life", "counter") else "gif"
+
     def _flow_filter(self, child):
         a = getattr(child, "_anim", None)
         if a is None:
             return True
-        life = a.get("mode") == "life"
-        if self._filter == "life" and not life:
-            return False
-        if self._filter == "gif" and life:
-            return False
-        return self._query in a.get("name", "").lower()
+        return self._flow_filter_dict(a)
 
     def _apply_filter(self):
         if not hasattr(self, "_flow") or not hasattr(self, "_stack"):
@@ -384,8 +387,8 @@ class ControlWindow(Gtk.ApplicationWindow):
         visible = sum(1 for a in anims.values()
                       if self._flow_filter_dict(a))
         if visible == 0:
-            q = self._query or t("f_all" if self._filter == "all" else
-                                 "tab_vida" if self._filter == "life" else "tab_normal")
+            q = self._query or t({"all": "f_all", "life": "tab_vida",
+                                  "counter": "tab_counter"}.get(self._filter, "tab_normal"))
             self._empty_title.set_text(t("no_results", q=q))
             self._empty_sub.set_text("")
             self._empty_btns.set_visible(False)
@@ -394,10 +397,7 @@ class ControlWindow(Gtk.ApplicationWindow):
             self._stack.set_visible_child_name("grid")
 
     def _flow_filter_dict(self, a):
-        life = a.get("mode") == "life"
-        if self._filter == "life" and not life:
-            return False
-        if self._filter == "gif" and life:
+        if self._filter != "all" and self._kind(a) != self._filter:
             return False
         return self._query in a.get("name", "").lower()
 
@@ -436,15 +436,19 @@ class ControlWindow(Gtk.ApplicationWindow):
 
     # ── Diálogo de creación ─────────────────────────────────────────────────
     def _ask_create(self, life=None):
+        """«¿Qué tipo de mascota?»: Con vida, Contador o Normal (GIF). life puede
+        ser True / False / "counter" (o None: según el filtro de la lista)."""
         if life is None:
-            life = self._filter == "life"
+            life = {"life": True, "counter": "counter"}.get(self._filter, False)
+        kind = "counter" if life == "counter" else ("life" if life else "gif")
         dialog = Gtk.Dialog(title=t("ctl_new"), transient_for=self, modal=True)
         dialog.set_default_size(640, 300)
         box = dialog.get_content_area()
         box.set_spacing(14)
         for m in ("start", "end", "top", "bottom"):
             getattr(box, f"set_margin_{m}")(20)
-        state = {"life": bool(life)}
+        # lo que reciben los botones de abajo: True (con vida), "counter" o False (GIF)
+        state = {"life": {"life": True, "counter": "counter"}.get(kind, False)}
 
         head = Gtk.Label(label=t("create_type"))
         head.add_css_class("empty-title")
@@ -454,25 +458,31 @@ class ControlWindow(Gtk.ApplicationWindow):
         seg = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
         seg.add_css_class("seg")
         seg.add_css_class("type-seg")
-        b_life = Gtk.ToggleButton()
-        b_gif = Gtk.ToggleButton()
-        b_gif.set_group(b_life)
+        btns = {k: Gtk.ToggleButton() for k in ("life", "counter", "gif")}
+        btns["counter"].set_group(btns["life"])
+        btns["gif"].set_group(btns["life"])
+        labels = {"life": "tab_vida", "counter": "tab_counter", "gif": "tab_normal"}
+        hints = {
+            "life": N_("Camina, duerme, salta y reacciona sola por tu escritorio (varias poses)."),
+            "counter": N_("Se queda en su sitio y pulsa con cada tecla o clic que haces, con un cartel que cuenta los de hoy. Dibuja «default» y «key» (teclado) y/o «click» (mouse)."),
+            "gif": N_("Una sola animación que se repite en su sitio, como un GIF."),
+        }
         hint = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=60)
         hint.add_css_class("dim-label")
         hint.set_halign(Gtk.Align.CENTER)
 
         def _sync(*_a):
             # la elegida lleva ✓ y abajo se explica qué significa
-            on = b_life.get_active()
-            state["life"] = on
-            b_life.set_label(("✓ " if on else "") + t("tab_vida"))
-            b_gif.set_label(("" if on else "✓ ") + t("tab_normal"))
-            hint.set_text(tr("Camina, duerme, salta y reacciona sola por tu escritorio (varias poses).") if on
-                          else tr("Una sola animación que se repite en su sitio, como un GIF."))
-        (b_life if life else b_gif).set_active(True)
-        b_life.connect("toggled", _sync)
+            on = next(k for k, b in btns.items() if b.get_active())
+            state["life"] = {"life": True, "counter": "counter"}.get(on, False)
+            for k, b in btns.items():
+                b.set_label(("✓ " if k == on else "") + t(labels[k]))
+            hint.set_text(tr(hints[on]))
+        btns[kind].set_active(True)
+        for k in ("life", "counter", "gif"):
+            btns[k].connect("toggled", _sync)
+            seg.append(btns[k])
         _sync()
-        seg.append(b_life); seg.append(b_gif)
         box.append(seg)
         box.append(hint)
 
@@ -532,8 +542,9 @@ class ControlWindow(Gtk.ApplicationWindow):
             self._flow.remove(child); child = nxt
 
         anims = self.app.library.animations
-        items = sorted(anims.values(), key=lambda a: (a.get("mode") != "life", a.get("name", "").lower()))
-        lives = sum(1 for a in items if a.get("mode") == "life")
+        order = {"life": 0, "counter": 1, "gif": 2}
+        items = sorted(anims.values(), key=lambda a: (order[self._kind(a)], a.get("name", "").lower()))
+        kinds = [self._kind(a) for a in items]
         active = sum(1 for a in items if a.get("on_desktop"))
 
         for i, a in enumerate(items):
@@ -543,7 +554,8 @@ class ControlWindow(Gtk.ApplicationWindow):
             fc._anim = a
             self._flow.append(fc)
 
-        counts = {"all": len(items), "life": lives, "gif": len(items) - lives}
+        counts = {"all": len(items), "life": kinds.count("life"),
+                  "counter": kinds.count("counter"), "gif": kinds.count("gif")}
         for fid, (btn, key) in self._seg.items():
             btn.set_label(tr("{x0}  ·  {x1}", x0=t(key), x1=counts[fid]))
         self.status.set_text(t("summary", n=len(items), a=active) if items else "")
@@ -562,7 +574,9 @@ class ControlWindow(Gtk.ApplicationWindow):
         return b
 
     def _make_card(self, anim, index):
-        life = anim.get("mode") == "life"
+        kind = self._kind(anim)
+        life = kind == "life"
+        counter = kind == "counter"
         aid = anim["id"]
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         card.add_css_class("mcard")
@@ -578,8 +592,8 @@ class ControlWindow(Gtk.ApplicationWindow):
         prev = self._animated_preview(anim, 150)
         prev.set_halign(Gtk.Align.CENTER); prev.set_valign(Gtk.Align.CENTER)
         stage.set_child(prev)
-        badge = Gtk.Label(label=t("badge_life") if life else t("badge_gif"))
-        badge.add_css_class("mbadge"); badge.add_css_class("mbadge-life" if life else "mbadge-gif")
+        badge = Gtk.Label(label=t({"life": "badge_life", "counter": "badge_counter"}.get(kind, "badge_gif")))
+        badge.add_css_class("mbadge"); badge.add_css_class(f"mbadge-{kind}")
         badge.set_halign(Gtk.Align.START); badge.set_valign(Gtk.Align.START)
         stage.add_overlay(badge)
         live = Gtk.Label(label="●  " + t("badge_live"))
@@ -597,9 +611,18 @@ class ControlWindow(Gtk.ApplicationWindow):
         meta = [tr("{x0} fps", x0=int(anim.get('fps', 12))), tr("{x0}×{x1}", x0=anim.get('width', '?'), x1=anim.get('height', '?'))]
         if life:
             meta.append(t("meta_poses", n=len(anim.get("poses", ["default"]))))
+        if counter:
+            res = _counter.resources(anim)
+            meta.append(" ".join(x for x, k in (("⌨", "keys"), ("🖱", "clicks")) if k in res))
         ml = Gtk.Label(label="  ·  ".join(meta), xalign=0)
         ml.add_css_class("mcard-meta")
         card.append(ml)
+        if counter and _counter.missing(anim):
+            warn = Gtk.Label(label="⚠ " + _counter.missing(anim), xalign=0)
+            warn.set_wrap(True); warn.set_max_width_chars(30)
+            warn.add_css_class("mcard-warn")
+            warn.set_margin_start(6); warn.set_margin_end(6)
+            card.append(warn)
 
         # acciones: interruptor de escritorio, editar y más opciones
         acts = Gtk.Box(spacing=8)
@@ -633,12 +656,13 @@ class ControlWindow(Gtk.ApplicationWindow):
                 getattr(ev, f"set_margin_{m}")(6)
             ev.append(self._menu_item(ep, t("btn_pixel"), lambda: self.app.show_pixel_editor(anim_id=aid, pose="default")))
             ev.append(self._menu_item(ep, t("btn_paint"), lambda: self.app.show_paint_editor(anim_id=aid, pose="default")))
-            if life:
+            if life or counter:
+                g = "counter" if counter else True
                 s2 = Gtk.Box(); s2.add_css_class("menu-sep"); ev.append(s2)
                 ev.append(self._menu_item(ep, t("add_pose") + " · " + t("add_pose_pixel"),
-                                          lambda: self.app.show_pixel_editor(anim_id=aid, guided=True)))
+                                          lambda g=g: self.app.show_pixel_editor(anim_id=aid, guided=g)))
                 ev.append(self._menu_item(ep, t("add_pose") + " · " + t("add_pose_paint"),
-                                          lambda: self.app.show_paint_editor(anim_id=aid, guided=True)))
+                                          lambda g=g: self.app.show_paint_editor(anim_id=aid, guided=g)))
             ep.set_child(ev); ed.set_popover(ep)
             acts.append(ed)
 
@@ -655,9 +679,12 @@ class ControlWindow(Gtk.ApplicationWindow):
         mv.append(self._fps_scale_row(anim))
         if life:
             mv.append(self._pose_toggles_row(anim))
+        if counter:
+            mv.append(self._counter_row(anim))
         s3 = Gtk.Box(); s3.add_css_class("menu-sep"); mv.append(s3)
         mv.append(self._menu_item(mp, t("card_export"),
-                                  (lambda: self._on_export_pack(aid)) if life else (lambda: self._on_export_gif(aid))))
+                                  (lambda: self._on_export_pack(aid)) if (life or counter)
+                                  else (lambda: self._on_export_gif(aid))))
         mv.append(self._menu_item(mp, "💬 " + tr("Exportar como sticker…"), lambda: self._on_sticker(aid)))
         mv.append(self._menu_item(mp, "🌐 " + tr("Subir a la comunidad…"), lambda: self._on_upload(aid)))
         s4 = Gtk.Box(); s4.add_css_class("menu-sep"); mv.append(s4)
@@ -700,11 +727,13 @@ class ControlWindow(Gtk.ApplicationWindow):
          N_("«Normal» es una animación en bucle. «Con vida» usa poses y física real:"),
          ["default · idle · walk · greet · kiss · jump · angry · grab · fall",
           N_("default, walk y jump son obligatorias; el resto es opcional"),
-          N_("En «⋯ Ajustes» de cada tarjeta eliges qué poses usa la mascota")]),
+          N_("En «⋯ Ajustes» de cada tarjeta eliges qué poses usa la mascota"),
+          N_("«Contador»: pulsa con cada tecla o clic que haces y lleva la cuenta del día (poses default, key y click)")]),
         ("🖥", N_("Ponla en tu escritorio"),
          N_("Activa el interruptor «Escritorio» de la tarjeta. Luego prueba:"),
          [N_("Pasa el ratón por encima: te saluda"),
           N_("Haz clic varias veces: se enfada"),
+          N_("Si la molestas con muchísimos clics, se va: la vuelves a encender aquí"),
           N_("Arrástrala y suéltala: cae y rebota"),
           N_("Ajusta los FPS y el tamaño en «⋯ Ajustes»")]),
         ("🎛", N_("Personaliza y comparte"),
@@ -854,6 +883,40 @@ class ControlWindow(Gtk.ApplicationWindow):
         row.append(ssp)
         return row
 
+    def _counter_row(self, anim):
+        """Ajustes de una Contador: qué cuenta y si muestra la tecla pulsada."""
+        aid = anim["id"]
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        row = Gtk.Box(spacing=8)
+        lbl = Gtk.Label(label=tr("Cuenta:"), xalign=0)
+        lbl.add_css_class("dim-label")
+        row.append(lbl)
+        modes = list(_counter.COUNT_MODES)
+        dd = Gtk.DropDown.new_from_strings([tr(_counter.COUNT_LABELS[m]) for m in modes])
+        cur = anim.get("counter", "auto")
+        dd.set_selected(modes.index(cur) if cur in modes else 0)
+
+        def changed(d, _p):
+            self.app.library.update(aid, counter=modes[d.get_selected()])
+            self.app.reload_mascot(aid)
+            comp = getattr(self.app, "companion", None)
+            if comp is not None:
+                comp.apply_input()
+        dd.connect("notify::selected", changed)
+        row.append(dd)
+        outer.append(row)
+        chk = Gtk.CheckButton(label=tr("Mostrar un instante la tecla que pulsas"))
+        chk.set_active(bool(anim.get("show_key", True)))
+
+        def toggled(b):
+            self.app.library.update(aid, show_key=b.get_active())
+            win = self.app.manager.mascots.get(aid)
+            if win is not None:
+                win.anim["show_key"] = b.get_active()
+        chk.connect("toggled", toggled)
+        outer.append(chk)
+        return outer
+
     def _pose_toggles_row(self, anim):
         """Chips «Poses:» con un checkbutton por pose OPCIONAL (greet, kiss,
         angry, sleep, grab...) para que el usuario decida cuáles usa la
@@ -932,6 +995,11 @@ class ControlWindow(Gtk.ApplicationWindow):
 
     # ── Importar (gif / mp4 / imagen) ─────────────────────────────────────────
     def _start_import(self, life=False):
+        if life == "counter":
+            # una Contador trae varias poses: carpeta con default/, key/,
+            # click/… (un .alpack de Contador también se reconoce solo)
+            self._on_import_folder(None)
+            return
         self._pending_live = life
         dialog = Gtk.FileDialog()
         if life:
@@ -1081,7 +1149,8 @@ class ControlWindow(Gtk.ApplicationWindow):
                 # animación simple → modo "gif", igual que si se hubiera
                 # importado directo como GIF/vídeo.
                 poses = self.app.library.animations.get(aid, {}).get("poses", [])
-                mode = "life" if len(poses) > 1 else "gif"
+                mode = _counter.detect_mode(
+                    poses, self.app.library.animations.get(aid, {}).get("mode"))
                 self.app.library.update(aid, mode=mode)
                 GLib.idle_add(self._pack_done)
             except Exception as e:  # noqa: BLE001
@@ -1211,8 +1280,8 @@ class ControlWindow(Gtk.ApplicationWindow):
 
     def _folder_done(self, aid, problemas):
         self.refresh()
-        self._set_filter("life")
         anim = self.app.library.animations.get(aid, {})
+        self._set_filter(self._kind(anim))
         poses_encontradas = set(anim.get("poses", []))
         self._show_folder_result(aid, poses_encontradas, problemas)
         return False

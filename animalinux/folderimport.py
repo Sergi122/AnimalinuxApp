@@ -15,6 +15,9 @@ Formato esperado:
         grab/                      <- Agarra el ratón (tras 4 clicks)
         fall/                      <- Cae y se levanta al soltar el agarre
 
+Mascota «Contador» (ver core/counter.py): default/ + key/ (o key_left/ y
+key_right/) y/o click/. Sin walk/ se importa como Contador.
+
 Cada subcarpeta = una acción (pose). Acepta PNG/WebP/GIF por frame.
 Solo 'default' es obligatoria; el resto son opcionales.
 Al importar, VALIDA cada pose; si algo está mal, devuelve los problemas.
@@ -28,7 +31,7 @@ from .core import image_processor as importer
 
 KNOWN_POSES = ["default", "idle", "walk", "greet", "kiss", "jump", "angry",
                "grab", "fall", "sleep", "dance", "tired", "worried", "surprised",
-               "stretch"]
+               "stretch", "key", "key_left", "key_right", "click"]
 IMG_EXT = (".png", ".webp", ".gif", ".jpg", ".jpeg", ".apng")
 
 
@@ -139,5 +142,6 @@ def import_folder(library, folder, fps=8, name=None):
     first = sorted(fd.glob("frame_*.png"))
     bw, bh = Image.open(first[0]).size if first else (100, 100)
     library.add(aid, name or folder.name, len(first), bw, bh)
-    library.update(aid, fps=fps, poses=saved, mode="life")
+    from .core import counter as _counter
+    library.update(aid, fps=fps, poses=saved, mode=_counter.detect_mode(saved))
     return aid, problemas

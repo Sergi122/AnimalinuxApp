@@ -37,7 +37,7 @@ animalinux --show
 | **Animation editor** | Toon Boom Harmony-style: raster and vector layers, exposure sheet, onion skin, light table, animated camera, 12 brushes, GIF/MP4/PNG export ([guide](docs/animation-editor.md)) |
 | **Sports** | Football, volleyball, basketball, ping-pong and tennis: you play with the mouse against your pets |
 | **Company** | They dance to music, get tired when the CPU is maxed out, jump at notifications, worry about low battery, sleep more at night. Pomodoro and water/stand-up reminders |
-| **Your keyboard and clicks** | While you type they stop what they're doing, look at you and nod with each key; type fast and steadily and they dance. They look where you click. **Only *that* you typed is detected, never *what*** (see below) |
+| **Counter pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Keyboard/mouse listening is on **only while a Counter pet is on the desktop**; other pets only react when you touch them (see below) |
 | **Lightweight** | The main window shows live how much CPU and memory the app uses, with all your pets |
 | **Packs** | Share pets as `.alpack` files and download others' from the community catalog. Shimeji packs import too |
 | **7 languages** | English, Español, Português, Français, Deutsch, 日本語, 中文 |
@@ -98,21 +98,23 @@ Hyprland (also with the new Lua config), Sway, KDE, GNOME and the other XDG desk
 
 ## Your keyboard and your clicks: what is detected and what isn't
 
-You can turn it off in **Company → ⌨ Your keyboard and your clicks**.
+Only **Counter** pets use your keyboard and mouse, and listening is switched on **only
+while one of them is on the desktop** (remove it and listening stops).
 
-- **The app only learns *that* a key was pressed, never *which* one.** The key code is
-  dropped the moment it is read ([`animalinux/core/inputfeel.py`](animalinux/core/inputfeel.py)):
-  it is not stored, not counted per key, not written to any file and never leaves your
-  computer. For clicks only the button (left, middle, right) is used, so the pet can
-  look toward the cursor.
+- The pressed key is shown on the pet for an instant (you can turn that off per pet) and
+  then forgotten ([`animalinux/core/inputfeel.py`](animalinux/core/inputfeel.py),
+  [`animalinux/core/counter.py`](animalinux/core/counter.py)): keys are **never** written
+  to any file and never leave your computer. Only the day's totals are saved (two
+  numbers). For clicks only the button (left, middle, right) is used.
+- Turn on **Do not disturb** (or share your screen) and listening stops.
 - **Wayland** (Hyprland, Sway, GNOME, KDE): for security, no program can feel the
   keyboard without permission. The app reads `/dev/input`, which needs your user in the
   `input` group (the same one ydotool or global hotkeys use). If it isn't, the Company
   window offers an **Allow sensing the keyboard…** button that asks for your password with `pkexec`.
   Keep in mind that this group lets any program of your user read the keyboard, not just AnimaLinux.
 - **X11** (Xorg sessions of GNOME, Cinnamon, MATE, Xfce): nothing to set up.
-- **Windows (AnimaWin)**: it doesn't even look at keys: the system only tells it *when*
-  there was activity and, if the mouse didn't move, it was the keyboard.
+- **Windows (AnimaWin)**: it doesn't look at which key: the system only tells it *when*
+  there was activity and, if the mouse didn't move, it was the keyboard (so no key is shown).
 
 ## Documentation
 

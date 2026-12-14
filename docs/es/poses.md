@@ -58,3 +58,32 @@ mi_mascota/
 
 También puedes importar packs **Shimeji** (la carpeta con `shime1.png`, `shime2.png`…) y
 packs `.alpack` del [catálogo de la comunidad](https://animalinux-community.web.app).
+
+## Mascotas Contador (teclado y mouse)
+
+Un tercer tipo, junto a *con vida* y *normal (GIF)*. Se queda en su sitio y
+pulsa con cada tecla o clic que haces, con un cartelito que cuenta los de hoy
+(`⌨ 1 234 · 🖱 56`).
+
+| Pose | Cuándo | Consejo |
+|---|---|---|
+| `default` | siempre (obligatoria) | bucle quieta; dibuja aquí también el teclado o la mesa |
+| `key` | cada tecla que pulsas | cada tecla avanza **un cuadro**; con 2 cuadros (pata izquierda / derecha) ya parece que teclea |
+| `key_left` / `key_right` | opcional: tecla de la mitad izquierda / derecha del teclado | 1–2 cuadros, baja la pata de ese lado |
+| `click` | cada clic del mouse | cada clic avanza un cuadro; si no haces más, la pose termina sola y vuelve a `default` |
+
+Lo que cuenta depende de sus poses (`key*` → teclado, `click` → mouse) o de lo
+que elijas en su tarjeta (**⋯ → Cuenta**). La escucha del teclado y el mouse
+solo se enciende mientras haya una Contador en el escritorio; las demás
+mascotas nunca reaccionan a tu teclado. Las teclas se muestran un instante y se
+olvidan: solo se guarda el total del día.
+
+Créala con **Nueva mascota → Contador** (editor de píxeles o de animación
+guiado) o importa una carpeta con `default/`, `key/` y/o `click/` (sin `walk/`
+se reconoce como Contador). Ejemplo: `python tools/pets/catmouse.py --pack gato.alpack`.
+
+## Si la molestas mucho, se va
+
+Varios clics seguidos la enojan (y con 4 te agarra el mouse). Con muchísimos
+clics (10 en 6 segundos) se enoja de verdad: lo dice, se va y queda apagada
+hasta que la vuelvas a encender en el panel. Se desactiva en **Compañía**.

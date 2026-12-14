@@ -58,3 +58,25 @@ my_pet/
 
 You can also import **Shimeji** packs (the folder with `shime1.png`, `shime2.png`…) and
 `.alpack` packs from the [community catalog](https://animalinux-community.web.app).
+
+## Counter pets (keyboard and mouse)
+
+A third kind of pet, next to *living* and *normal (GIF)*. It stays in place and
+presses along with every key or click you make, with a small sign showing
+today's count (`⌨ 1 234 · 🖱 56`).
+
+| Pose | When | Tip |
+|---|---|---|
+| `default` | always (required) | idle loop; draw the keyboard/desk here too |
+| `key` | each key you press | every key advances **one frame**; 2 frames (left paw / right paw) already look like typing |
+| `key_left` / `key_right` | optional: key on the left / right half of the keyboard | 1–2 frames, the matching paw comes down |
+| `click` | each mouse click | every click advances one frame; with no more clicks the pose plays to the end and returns to `default` |
+
+What it counts follows its poses (`key*` → keyboard, `click` → mouse) or the
+choice in its card (**⋯ → Counts**). Keyboard/mouse listening is turned on only
+while a Counter pet is on the desktop; other pets never react to your keyboard.
+Keys are shown for an instant and forgotten: only the day's total is saved.
+
+Create one with **New pet → Counter** (guided pixel or animation editor), or
+import a folder with `default/`, `key/` and/or `click/` (without `walk/` it is
+detected as a Counter). Example: `python tools/pets/catmouse.py --pack cat.alpack`.

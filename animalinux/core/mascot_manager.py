@@ -103,6 +103,18 @@ class MascotManager:
             win.set_paused(True)
             win.set_visible(False)
             m.benched.append(win)
+        if win.mode == "counter":
+            self._input_changed()
+
+    def _input_changed(self):
+        """Una Contador apareció/se fue: el director decide si escuchar el
+        teclado/mouse (solo mientras alguna lo use)."""
+        comp = getattr(self.app, "companion", None)
+        if comp is not None:
+            try:
+                comp.apply_input()
+            except Exception:  # noqa: BLE001
+                pass
 
     # ---------- juguetes ----------
     def spawn_toy(self, kind="ball"):
@@ -155,6 +167,8 @@ class MascotManager:
             win = self.mascots.pop(anim_id, None)
             if win:
                 win.destroy_window()
+                if win.mode == "counter":
+                    self._input_changed()
 
 
     def set_fps(self, anim_id, fps):
@@ -171,6 +185,7 @@ class MascotManager:
         win = self.mascots.get(anim_id)
         if win:
             win.set_mode(mode)
+            self._input_changed()
 
     def reload(self, anim_id):
         """Recrea la ventana para que cargue las nuevas poses."""

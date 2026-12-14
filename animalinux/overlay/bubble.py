@@ -117,6 +117,60 @@ def render(text, kind="speech"):
     return _to_texture(surf), W, H, anchor
 
 
+_COUNTER_FONT = "Sans Bold 10"
+_KEY_FONT = "Sans Bold 12"
+_KEY_H = 30             # alto reservado para la tecla (siempre: el cartel no salta)
+
+
+def render_counter(text, key=None):
+    """Marcador de una mascota Contador: una placa oscura con el conteo de
+    hoy y, encima, una tecla de teclado con la que acabas de pulsar (si
+    key). El hueco de la tecla se reserva siempre para que el tamaño no
+    cambie en cada pulsación."""
+    tw, th, tx = _measure(text, _COUNTER_FONT)
+    padx, pady = 9, 4
+    bw, bh = tw + 2 * padx, th + 2 * pady
+    kw = kh = 0
+    if key:
+        ktw, kh, kx = _measure(key, _KEY_FONT)
+        kw = max(ktw + 14, 26)
+    W = max(bw, kw) + 4
+    H = _KEY_H + bh + 4
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(W), int(H))
+    cr = cairo.Context(surf)
+    oy = 2 + _KEY_H
+    ox = (W - bw) / 2
+    _rounded(cr, ox, oy, bw, bh, 6)
+    cr.set_source_rgba(0.12, 0.13, 0.19, 0.92)
+    cr.fill_preserve()
+    cr.set_line_width(1.4)
+    cr.set_source_rgba(0.55, 0.62, 0.85, 0.9)
+    cr.stroke()
+    lay = _layout(cr, text, _COUNTER_FONT)
+    cr.set_source_rgb(0.93, 0.95, 1.0)
+    cr.move_to(ox + padx - tx + (tw - min(tw, _MAX_W)) / 2, oy + pady)
+    PangoCairo.show_layout(cr, lay)
+    if key:
+        kx0 = (W - kw) / 2
+        ky0 = 2 + (_KEY_H - 4 - (kh + 6))
+        hh = kh + 6
+        # tecla: sombra (el lado), la cara y la letra
+        _rounded(cr, kx0, ky0 + 3, kw, hh, 5)
+        cr.set_source_rgb(0.55, 0.57, 0.64)
+        cr.fill()
+        _rounded(cr, kx0, ky0, kw, hh, 5)
+        cr.set_source_rgb(0.97, 0.97, 0.99)
+        cr.fill_preserve()
+        cr.set_line_width(1.2)
+        cr.set_source_rgba(0.2, 0.22, 0.3, 0.9)
+        cr.stroke()
+        klay = _layout(cr, key, _KEY_FONT)
+        cr.set_source_rgb(0.12, 0.13, 0.18)
+        cr.move_to(kx0 + (kw - ktw) / 2 - kx, ky0 + 3)
+        PangoCairo.show_layout(cr, klay)
+    return _to_texture(surf), int(W), int(H), 4
+
+
 def _render_alert():
     W, H = 22, 30
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)

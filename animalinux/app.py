@@ -21,6 +21,7 @@ from .core.mascot_manager import MascotManager  # noqa: E402
 from .ui.control import ControlWindow  # noqa: E402
 from .backends import current as backend  # noqa: E402
 from . import pack as packmod  # noqa: E402
+from .i18n import tr  # noqa: E402
 
 APP_ID = "dev.animalinux.App"
 
@@ -131,7 +132,6 @@ class AnimaApp(Gtk.Application):
             GLib.idle_add(self.send_notification, "update-result", n)
 
         def work():
-            from .i18n import tr
             try:
                 v = updater.check_and_store() or updater.pending()
                 if not v:
@@ -216,6 +216,23 @@ class AnimaApp(Gtk.Application):
     # llamadas desde la ventana de configuración → delegan en MascotManager
     def set_mascot_visible(self, anim_id, visible):
         self.manager.set_visible(anim_id, visible)
+
+    def pet_left(self, anim_id):
+        """Una mascota se fue enojada (la molestaste mucho): queda apagada
+        hasta que la vuelvas a encender en el panel."""
+        anim = self.library.animations.get(anim_id)
+        if anim is None or not anim.get("on_desktop"):
+            return
+        self.library.update(anim_id, on_desktop=False)
+        self.manager.set_visible(anim_id, False)
+        if self.control:
+            self.control.refresh()
+        comp = getattr(self, "companion", None)
+        if comp is not None:
+            comp.notify("pet-left-" + anim_id,
+                        tr("{name} se fue enojada. Vuelve a encenderla en el panel cuando quieras.",
+                           name=anim.get("name", "")),
+                        tr("😤 ¡La molestaste mucho!"))
 
     def set_mascot_fps(self, anim_id, fps):
         self.manager.set_fps(anim_id, fps)

@@ -15,19 +15,21 @@ en overlay/companion.py; aquí se decide cuándo y a quién darlas.
     corriendo por el borde.
   - Pomodoro con cartelito, recordatorios (agua / levantarse) y modo no
     molestar (manual o automático al compartir pantalla / grabar).
-  - tu ritmo: te acompañan mientras escribes y miran tus clics (ver
-    core/rhythm.py; core/inputfeel.py solo sabe QUE tocaste una tecla, no cuál).
+  - mascotas «Contador» (ver core/counter.py): cuentan tus teclas y clics y
+    pulsan con su dibujo. La escucha del teclado/mouse (core/inputfeel.py) es
+    un recurso que SOLO se enciende mientras haya una Contador que lo use; las
+    demás mascotas no reaccionan al teclado, solo a que las toques.
 """
 import random
 import time
 
 from gi.repository import Gio, GLib
 
-from .. import settings
+from .. import paths, settings
 from ..backends import current as backend
 from ..i18n import N_, tr
+from . import counter as _counter
 from .inputfeel import InputFeel
-from .rhythm import Rhythm
 from .sysmon import SystemMonitor
 
 PLAY_MS = 250                 # ritmo del director (cursor, juguetes, juegos)
@@ -43,7 +45,7 @@ DEFAULTS = {
     "pomodoro_pet": "",
     "remind_water": 0, "remind_stand": 0,      # minutos; 0 = apagado
     "dnd_auto": True,
-    "react_keys": True, "react_clicks": True,
+    "annoy_leave": True,          # muchísimos clics sobre una mascota: se va
     "sport_difficulty": "medium", "sport_mode": "points", "sport_minutes": 5,
     "sport_points": 10, "sport_rivals": 2, "sport_helper": False,
     "sport_rival_ids": [], "sport_helper_id": "", "sport_last": "football",
@@ -92,8 +94,9 @@ class Companion:
         self.pomodoro = Pomodoro(self)
         self._remind_min = {"water": 0, "stand": 0}
         self._remind_id = 0
-        self.rhythm = Rhythm(time.monotonic())
+        self.counts = _counter.DayCount(paths.DATA_DIR / "counter.json")
         self.feel = InputFeel(self._on_keys, self._on_click)
+        self._keymap = None
 
     # ── arranque / parada ─────────────────────────────────────────────────
     def start(self):
@@ -104,6 +107,7 @@ class Companion:
 
     def stop(self):
         self.feel.stop()
+        self.counts.save()
         self.sys.stop()
         for sid in (self._play_id, self._remind_id):
             if sid:
@@ -165,84 +169,68 @@ class Companion:
                 GLib.timeout_add(random.randint(0, 350),
                                  lambda w=w: (w.startle(), False)[1])
 
-    # ── tu ritmo: teclado y clics ─────────────────────────────────────────
+    # ── mascotas Contador: el recurso «teclado y mouse» ───────────────────
+    def counter_pets(self):
+        return [w for w in self.manager.mascots.values()
+                if w.mode == "counter" and not getattr(w, "_leaving", False)]
+
+    def counter_needs(self):
+        """Qué piden las Contador del escritorio: subconjunto de {keys, clicks}."""
+        need = set()
+        for w in self.counter_pets():
+            need |= _counter.resources(w.anim)
+        return need
+
     def apply_input(self):
-        """Prende o apaga la escucha del teclado/ratón según los ajustes."""
-        want = bool(cfg("react_keys") or cfg("react_clicks"))
+        """Prende la escucha del teclado/mouse SOLO si alguna mascota Contador
+        del escritorio la usa (y no estás en «no molestar»); si no, la apaga."""
+        want = bool(self.counter_needs()) and not self.dnd
         if want and not self.feel.running:
             self.feel.start()
         elif not want and self.feel.running:
             self.feel.stop()
+        self.refresh_counters()
 
     def input_status(self):
         return self.feel.status()
 
-    def _input_quiet(self):
-        return self.dnd or self._match is not None
+    def refresh_counters(self, pets=None):
+        """Pone al día el cartelito con el conteo de hoy de cada Contador."""
+        self.counts.add()                       # por si cambió el día
+        for w in pets if pets is not None else self.counter_pets():
+            self._safe(w.counter_show, self.counts.keys, self.counts.clicks)
 
-    def _on_keys(self, n):
-        if not cfg("react_keys") or self._input_quiet():
+    def _label(self, code):
+        if code is None:
+            return None
+        if self._keymap is None:
+            try:
+                self._keymap = _counter.gdk_keymap()
+            except Exception:  # noqa: BLE001
+                self._keymap = False
+        return _counter.key_label(code, self._keymap or None)
+
+    def _on_keys(self, n, codes=()):
+        if self.dnd:
             return
-        acts = self.rhythm.on_keys(time.monotonic(), n)
-        pets = self.pets(life=False)
-        if not pets:
-            return
-        for act in acts:
-            if act[0] == "beat":
-                _kind, level, side = act
-                for w in pets:
-                    # cada una un poquito desfasada: un coro, no un robot
-                    delay = (hash(w.anim.get("id", "")) % 7) * 12
-                    if delay:
-                        GLib.timeout_add(delay, lambda w=w, lv=level, sd=side:
-                                         (self._safe(w.work_beat, lv, sd), False)[1])
-                    else:
-                        self._safe(w.work_beat, level, side)
-            elif act[0] == "cheer":
-                working = [w for w in pets if w.mode == "life" and w._state == "work"]
-                w = random.choice(working or pets)
-                self._safe(w.cheer, tr(random.choice(act[1])))
-            elif act[0] == "welcome":
-                self._welcome(pets, act[1])
+        self.counts.add(keys=n)
+        pets = [w for w in self.counter_pets() if "keys" in _counter.resources(w.anim)]
+        code = codes[-1] if codes else None
+        label = self._label(code)
+        side = _counter.key_side(code)
+        for w in pets:
+            for _ in range(min(n, 3)):          # varias de golpe: avanza varios cuadros
+                self._safe(w.counter_hit, "key", side, label)
+        self.refresh_counters()
 
     def _on_click(self, button):
-        if not cfg("react_clicks") or self._input_quiet():
+        if self.dnd:
             return
-        acts = self.rhythm.on_click(time.monotonic(), button)
-        pets = self.pets(life=False)
-        if not pets or not acts:
-            return
-        p = None
-        for w in pets:
-            p = w._cursor_global()
-            if p is not None:
-                break
-        for act in acts:
-            if act[0] == "welcome":
-                self._welcome(pets, act[1])
-                continue
-            if p is None:
-                continue
-            gx, gy = p
-            here = [w for w in pets if w._mon_x <= gx < w._mon_x + w._screen_w
-                    and w._mon_y <= gy < w._mon_y + w._screen_h]
-            if act[0] == "glance":
-                for w in here:
-                    self._safe(w.glance, gx - w._mon_x, button)
-            elif act[0] == "frenzy" and here:
-                lx = gx - here[0]._mon_x
-                life = [w for w in here if w.mode == "life" and w.is_awake() and not w.is_busy()]
-                if life:
-                    w = min(life, key=lambda c: abs(c.center_x() - lx))
-                    self._safe(w.chase, lx - w._cat_w / 2, "laser")
-                    self._hold(w, 6)
-                for w in here:
-                    if w.mode != "life":
-                        self._safe(w._gif_bop, 1.6, 1 if lx > w.center_x() else -1)
-
-    def _welcome(self, pets, pool):
-        w = random.choice(pets)
-        self._safe(w.welcome, tr(random.choice(pool)))
+        self.counts.add(clicks=1)
+        for w in self.counter_pets():
+            if "clicks" in _counter.resources(w.anim):
+                self._safe(w.counter_hit, "click", 0, None)
+        self.refresh_counters()
 
     @staticmethod
     def _safe(fn, *a):
@@ -261,6 +249,7 @@ class Companion:
         if on != self.dnd:
             self.dnd = on
             self.manager.set_hidden_all(on)
+            self.apply_input()
 
     # ── juguetes ──────────────────────────────────────────────────────────
     def throw_toy(self, kind="ball"):
@@ -305,7 +294,6 @@ class Companion:
 
     # ── el ritmo del director ─────────────────────────────────────────────
     def _play_tick(self):
-        self.rhythm.tick(time.monotonic())
         if self.dnd or self._match is not None:
             return True
         pets = self.pets()
@@ -316,11 +304,9 @@ class Companion:
             self._toys_tick(pets, now)
             if cfg("cursor_play"):
                 self._cursor_tick(pets, now)
-            # mientras escribes no se van a jugar ni a dormir: te acompañan
-            if not self.rhythm.typing(now):
-                if cfg("pet_games"):
-                    self._games_tick(pets, now)
-                self._sleep_together(pets)
+            if cfg("pet_games"):
+                self._games_tick(pets, now)
+            self._sleep_together(pets)
         except Exception:  # noqa: BLE001
             import traceback
             traceback.print_exc()
@@ -477,6 +463,9 @@ class Companion:
     }
 
     def _remind_tick(self):
+        self.counts.save()                    # el conteo de hoy, una vez por minuto
+        if self.counter_pets():
+            self.refresh_counters()           # a medianoche vuelve a 0
         for kind, (key, text) in self.REMINDERS.items():
             every = int(cfg(key) or 0)
             if every <= 0:

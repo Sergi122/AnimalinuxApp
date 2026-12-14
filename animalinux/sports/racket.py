@@ -175,8 +175,7 @@ class RacketMatch(Match):
         if vy > 0 and y + r >= self.surf_y and py + r <= self.surf_y + 1 and self.on_surface(x) \
                 and r <= x <= self.W - r:
             y = self.surf_y - r
-            vy = -vy * self.E
-            vx *= self.FRIC
+            vy, vx = self.surface_bounce(vx, vy)
             return x, y, vx, vy, ("land", x)
         if (y + r >= self.F or (y - r > self.surf_y and self.on_surface(x))
                 or x - r < 0 or x + r > self.W or y - r < 0):
@@ -184,6 +183,16 @@ class RacketMatch(Match):
             y = min(max(y, r), self.F - r)
             return x, y, vx, vy, "dead"
         return x, y, vx, vy, ev
+
+    def surface_bounce(self, vx, vy):
+        """Bote en la mesa/cancha: el ángulo de salida es el de llegada
+        (espejo), algo más plano porque la superficie frena un poco lo
+        horizontal (FRIC) y lo vertical pierde más cuanto más fuerte llega
+        (una pelota que baja muy rápido NO sale disparada: la superficie se
+        come parte del golpe, como en una mesa de verdad)."""
+        hard = min(1.0, abs(vy) / (0.6 * self.MAX_BALL * self.S))
+        e = self.E * (1.0 - 0.22 * hard)
+        return -abs(vy) * e, vx * self.FRIC
 
     def _clears(self, x, y, vx, vy):
         if abs(vx) < 1e-6:
@@ -583,6 +592,9 @@ class RacketMatch(Match):
             b.vx, b.vy = b.vx * cap / sp, b.vy * cap / sp
         if b.vx > 0.5 * self.S:
             self._depth_by_swing(b, swing)
+        sp = math.hypot(b.vx, b.vy)
+        if sp > cap:                                    # el ajuste nunca pasa tu tope
+            b.vx, b.vy = b.vx * cap / sp, b.vy * cap / sp
         b.x = min(max(b.x, b.r), self.W - b.r)
         return True
 
@@ -612,7 +624,14 @@ class RacketMatch(Match):
                 if vy > 0 and y >= y1:
                     return x
             return x
-        lo, hi = 1.0 * self.S, self.MAX_BALL * self.S
+        # tope = el de tu golpe (antes era MAX_BALL: un toque suave hacia
+        # abajo salía a la velocidad máxima, chocaba con tu lado y rebotaba
+        # disparada)
+        lo, hi = 1.0 * self.S, self.MAX_BALL * self.S * self.YOU_CAP
+        if self.on_surface(b.x) and land_x(hi) < self.net_x:
+            # con ese ángulo cae en TU lado de la mesa aunque le pegues a
+            # tope: no se «corrige», sale con la fuerza real de tu golpe
+            return
         if land_x(hi) < tx:
             v = hi                                      # ni a tope llega: lo más fuerte
         else:

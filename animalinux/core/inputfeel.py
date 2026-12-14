@@ -1,13 +1,15 @@
 """
-Sentir el teclado y los clics del ratón SIN saber qué escribes.
+Sentir el teclado y los clics del ratón para las mascotas «Contador».
 
 Lo único que sale de este módulo es:
-  on_keys(n)       «se tocaron n teclas» (cuáles, nunca)
-  on_click(boton)  «clic con el botón 1 (izq.), 2 (medio) o 3 (der.)»
+  on_keys(n, códigos)  «se tocaron n teclas»; códigos = las últimas teclas
+                       (código físico de Linux, o None si no se sabe) para que
+                       la mascota pulse la misma tecla en su dibujo
+  on_click(boton)      «clic con el botón 1 (izq.), 2 (medio) o 3 (der.)»
 
-El código de cada tecla se descarta en el mismo hilo que lo lee, antes de
-hacer nada más: no se guarda, no se cuenta por tecla, no se escribe en ningún
-archivo y no se envía a ninguna parte.
+Solo se enciende mientras haya una mascota Contador en el escritorio (ver
+core/companion.py). Las teclas no se guardan, no se escriben en ningún
+archivo y no se envían a ninguna parte: se muestran un instante y se olvidan.
 
 Fuentes, en orden de preferencia:
   evdev   Linux (Wayland y X11): lee /dev/input/event*. Hace falta poder
@@ -16,7 +18,7 @@ Fuentes, en orden de preferencia:
           Compañía ofrece pedir el permiso con un clic (pkexec).
   xinput  Linux con sesión X11 y sin ese permiso: eventos «raw» de XInput2,
           que cualquier programa X puede pedir. No hace falta nada.
-  win32   Windows: ni siquiera mira las teclas. GetLastInputInfo dice cuándo
+  win32   Windows: no mira qué tecla fue (solo que hubo una). GetLastInputInfo dice cuándo
           hubo actividad; si el ratón no se movió ni se pulsó, fue el teclado.
 """
 import os
@@ -115,6 +117,7 @@ class InputFeel:
         self._on_click = on_click
         self._lock = threading.Lock()
         self._keys = 0
+        self._codes = []
         self._clicks = []
         self._flush_id = 0
         self._thread = None
@@ -197,9 +200,11 @@ class InputFeel:
             self.reason = "unsupported"
 
     # ── de los hilos al hilo de GTK ──────────────────────────────────────
-    def _key(self):
+    def _key(self, code=None):
         with self._lock:
             self._keys += 1
+            if len(self._codes) < 16:
+                self._codes.append(code)
             self._schedule()
 
     def _click(self, button):
@@ -214,12 +219,12 @@ class InputFeel:
 
     def _flush(self):
         with self._lock:
-            keys, clicks = self._keys, self._clicks
-            self._keys, self._clicks = 0, []
+            keys, codes, clicks = self._keys, self._codes, self._clicks
+            self._keys, self._codes, self._clicks = 0, [], []
             self._flush_id = 0
         try:
             if keys:
-                self._on_keys(keys)
+                self._on_keys(keys, codes)
             for b in clicks:
                 self._on_click(b)
         except Exception:  # noqa: BLE001
@@ -278,7 +283,7 @@ class InputFeel:
                         if code in BTN_MOUSE:
                             self._click(BTN_MOUSE[code])
                         elif _is_key(code):
-                            self._key()                       # cuál, no importa: se olvida aquí
+                            self._key(code)
         finally:
             for fd in fds:
                 try:
@@ -310,7 +315,8 @@ class InputFeel:
                     if ev.type & 0x7f != ge.GenericEventCode or getattr(ev, "extension", None) != info.major_opcode:
                         continue
                     if ev.evtype == xinput.RawKeyPress:
-                        self._key()
+                        k = _raw_detail(ev)
+                        self._key(k - 8 if isinstance(k, int) and k >= 8 else None)
                     elif ev.evtype == xinput.RawButtonPress:
                         b = _raw_detail(ev)
                         if b in (1, 2, 3):            # 4–7 = rueda: no es un clic
@@ -341,7 +347,7 @@ class InputFeel:
             for b in clicks:
                 self._click(b)
             if keys:
-                self._key()
+                self._key(None)
 
 
 def win32_step(prev, now):

@@ -10,9 +10,8 @@ las órdenes que cada mascota sabe cumplir y el tick de esos estados nuevos:
   startle()          llegó una notificación: «!», brinquito y mira arriba
   say(t) / set_sign  globo de texto temporal / cartel fijo (Pomodoro)
   stretch()          se estira (descanso del Pomodoro)
-  work_beat(n, lado) tocaste una tecla: te mira y asiente (en racha, baila)
-  glance(x, botón)   hiciste clic: mira hacia allí
-  cheer(t) / welcome(t)  te anima tras un rato escribiendo / te saluda al volver
+  poke()             clic sobre una GIF: saltito y corazón
+  counter_hit(k)     mascota «Contador»: tocaste una tecla o hiciste clic
   chase(x, modo)     ir hacia un punto: cursor, juguete u otra mascota
   flee(x)            huir de otra mascota (jugando a pillarse)
   hide_at(x)         esconderse detrás de una ventana (escondidas)
@@ -30,17 +29,20 @@ import time
 from gi.repository import GLib
 
 from . import bubble as _bubble
+from .annoy import AnnoyMixin
 from .clock import Clock
+from .counter import CounterMixin
 
 # poses opcionales nuevas (ver folderimport.KNOWN_POSES y la guía del panel)
 EXTRA_POSES = ("dance", "tired", "worried", "surprised", "stretch")
 
 # estados que maneja este módulo (no los toca el tick de LiveAnimationMixin)
 STATES = frozenset({"dance", "chase", "flee", "look_up", "stretch",
-                    "to_hide", "hidden", "seek_sleep", "count", "work"})
-# desde qué estados deja lo que hace para acompañarte mientras escribes
-WORK_FROM = frozenset({"idle", "rest", "walk", "look_up", "work"})
-WORK_TICKS = 24         # ~1,4 s sin teclas y deja de «trabajar» contigo
+                    "to_hide", "hidden", "seek_sleep", "count", "leave"})
+DANCE_CHANCE = 0.3          # con música: a veces baila, no todo el rato
+DANCE_REST_S = (25.0, 60.0)  # descanso entre un baile y el siguiente
+GIF_HOP_S = 0.30            # GIF: duración de un saltito
+GIF_HOP_GAP_S = 0.55        # y como mucho uno cada 0,55 s
 
 CHASE_TTL = 90          # ticks (~5 s) sin nuevas órdenes → abandona
 SPEED_RUN = 6           # px/tick base al correr (se escala por tamaño)
@@ -79,7 +81,7 @@ def _top_gap(tex):
     return frac
 
 
-class CompanionMixin:
+class CompanionMixin(CounterMixin, AnnoyMixin):
     # Área usable (ver backends/linux/workarea.py): lo que ocupan las barras
     # a la izquierda, arriba y a la derecha. Abajo es _floor_offset_y.
     _inset_l = 0
@@ -132,14 +134,9 @@ class CompanionMixin:
     _hidden_layer = False
     _sleep_x = None
     _stretch_t = 0
-    _beat_t0 = -1000        # tick del último compás (tecla)
-    _beat_k = 0.0
-    _beat_side = 1
-    _beat_level = 0
-    _beat_n = 0
-    _hop_beat = 0
     _bop = None             # (fuerza, lado, instante) del rebote de las GIF
     _bop_id = None
+    _dance_rest_until = 0.0
 
     # ───────────────────────── utilidades ──────────────────────────────────
     def _pose_or(self, *names):
@@ -156,7 +153,7 @@ class CompanionMixin:
         en el aire, escondida...)."""
         return (self._dragging or self._grabbing or
                 self._state in ("grab", "jump", "toss", "falling", "to_climb",
-                                "to_hide", "hidden", "count"))
+                                "to_hide", "hidden", "count", "leave"))
 
     def is_awake(self):
         return self._state != "sleep" and self._state != "seek_sleep"
@@ -212,8 +209,8 @@ class CompanionMixin:
         if mood is None and self._state == "dance":
             self._state_ttl = 0          # termina el baile en el próximo paso
         elif mood == "dance" and self._state in ("idle", "walk", "rest") \
-                and not self.is_busy():
-            self._start_dance()
+                and not self.is_busy() and random.random() < 0.5:
+            self._start_dance()          # no todas a la vez: un coro suelto
 
     def startle(self):
         """Notificación: se sobresalta y mira hacia arriba."""
@@ -252,92 +249,34 @@ class CompanionMixin:
         self._idle_accum = 0
         self._set_pose(self._pose_or("dance", "idle"))
 
-    # ───────────────────────── tu ritmo: teclado y clics ───────────────────
-    def work_beat(self, level, side):
-        """Tocaste una tecla (cuál, no se sabe). Modo Vida: deja lo que hacía
-        si no era importante, te mira y asiente; con más ritmo asiente más
-        fuerte y en racha (level 2) baila con su pose «dance» si la tiene.
-        GIF: un rebote."""
-        if self._paused or self._dragging:
-            return
-        if self.mode != "life":
-            if self.mode != "toy":
-                self._gif_bop((0.55, 0.85, 1.2)[level], side)
-            return
-        st = self._state
-        if st == "dance":                  # ya baila con tu música: marca el compás
-            self._squash(1.03, 0.95)
-            return
-        if st not in WORK_FROM or self.is_busy():
-            return
-        if st != "work":
-            self._state = "work"
-            self._speed = 0
-            self._chase_x = None
-        self._idle_accum = 0
-        self._beat_level = level
-        self._beat_side = side
-        self._beat_t0 = self._body_t
-        self._beat_k = (0.6, 1.0, 1.4)[level]
-        self._beat_n += 1
-        self._state_ttl = WORK_TICKS
-        self._set_pose(self._pose_or("dance", "idle") if level >= 2 else self._pose_or("idle"))
-        if level >= 2 and self._beat_n - self._hop_beat >= 18 and random.random() < 0.08:
-            # en racha: de vez en cuando (y cada una a su aire) un brinquito
-            # de alegría en el sitio
-            self._hop_beat = self._beat_n
-            self._state = "jump"
-            self._jump_vy = -6 * self._phys_k
-            self._squash(0.9, 1.1)
-
-    def glance(self, lx, button=1):
-        """Clic en el escritorio (lx = X local del monitor): mira hacia allí.
-        Clic derecho: ladea más la cabeza, como «¿y eso?»."""
-        if self._paused or self._dragging:
-            return
-        right = lx > self.center_x()
-        if self.mode != "life":
-            if self.mode != "toy":
-                self._gif_bop(0.4, 1 if right else -1)
-            return
-        if self.is_busy() or self._state in ("sleep", "seek_sleep", "stretch"):
-            return
-        if self._state in ("idle", "rest", "work", "look_up", "dance"):
-            self.face_toward(lx)
-        tilt = 9 if button == 3 else 5
-        self._lean_to(tilt if right else -tilt)
-        self._squash(0.97, 1.05)
-
-    def cheer(self, text):
-        """Te anima tras un buen rato escribiendo: brinquito + globo."""
-        if self.mode == "life" and not self.is_busy() and self._state != "sleep":
-            self._state = "jump"
-            self._jump_vy = -9 * self._phys_k
-            self._squash(0.86, 1.16)
-            self._set_pose(self._pose_or("greet", "jump"))
-        elif self.mode != "life":
-            self._gif_bop(1.6, 1)
-        self.say(text, 4.5)
-
-    def welcome(self, text):
-        """Volviste tras un rato lejos: se despereza y te saluda."""
-        if self.mode == "life" and not self.is_busy():
-            if self._state == "sleep":
-                self._wake_soft()
-            self.stretch()
-        elif self.mode != "life":
-            self._gif_bop(1.4, 1)
-        self.say(text, 4)
-
     def poke(self):
         """Clic sobre una mascota GIF: da un saltito y un corazón."""
         self._gif_bop(1.8, random.choice((-1, 1)))
         self.say("♥", 1.3)
 
     def _gif_bop(self, k, side):
-        self._bop = (k, side, time.monotonic())
+        """GIF: un saltito visible (se agacha, sube, cae aplastándose) hacia
+        el lado del clic. Uno a la vez: si ya está en el aire, nada."""
+        now = time.monotonic()
+        if self._bop is not None and now - self._bop[2] < GIF_HOP_GAP_S:
+            return
+        self._bop = (min(1.6, k), side, now)
         if self._bop_id is None:
             self._bop_id = Clock.get().every(33, self._bop_tick)
+
+    @staticmethod
+    def _hop_shape(k, side, dt):
+        """(sx, sy, inclinación, altura) del saltito de una GIF a los dt s."""
+        T = GIF_HOP_S
+        if dt < 0.06:                                    # se agacha
+            a = dt / 0.06
+            return 1 + 0.07 * k * a, 1 - 0.10 * k * a, 3.0 * side * k * a, 0.0
+        if dt < 0.06 + T:                                # en el aire
+            u = (dt - 0.06) / T
+            return (1 - 0.03 * k, 1 + 0.07 * k, 6.0 * side * k * (1 - u),
+                    0.09 * k * 4 * u * (1 - u))
+        e = math.exp(-(dt - 0.06 - T) / 0.06)            # cae y se aplasta
+        return 1 + 0.07 * k * e, 1 - 0.10 * k * e, 0.0, 0.0
 
     def _bop_tick(self):
         b = self._bop
@@ -345,23 +284,19 @@ class CompanionMixin:
             self._bop_id = None
             return False
         k, side, t0 = b
-        e = math.exp(-(time.monotonic() - t0) / 0.12)
-        if e < 0.03:
+        dt = time.monotonic() - t0
+        if dt > 0.06 + GIF_HOP_S + 0.25:
             self._paintable.set_squash(1.0, 1.0)
             self._paintable.set_lean(0.0)
+            self._paintable.set_bob(0.0)
             self._bop = None
             self._bop_id = None
             return False
-        ke = k * e
-        self._paintable.set_squash(round(1.0 + 0.04 * ke, 3), round(1.0 - 0.08 * ke, 3))
-        self._paintable.set_lean(round(4.0 * side * ke, 2))
+        sx, sy, lean, bob = self._hop_shape(k, side, dt)
+        self._paintable.set_squash(round(sx, 3), round(sy, 3))
+        self._paintable.set_lean(round(lean, 2))
+        self._paintable.set_bob(round(bob, 3))
         return True
-
-    def _end_work(self):
-        """Dejaste de escribir: se queda mirándote un momento."""
-        self._state = "look_up"
-        self._state_ttl = random.randint(14, 28)
-        self._set_pose(self._pose_or("idle"))
 
     # ───────────────────────── perseguir / huir ────────────────────────────
     def chase(self, tx, mode="cursor", run=True):
@@ -496,7 +431,8 @@ class CompanionMixin:
     def _companion_pick(self):
         """Gancho de LiveAnimationMixin._pick_behavior. True si eligió algo."""
         mood = self._mood
-        if mood == "dance" and random.random() < 0.75:
+        if (mood == "dance" and time.monotonic() >= self._dance_rest_until
+                and random.random() < DANCE_CHANCE):
             self._start_dance()
             return True
         if mood in ("tired", "worried") and random.random() < 0.6:
@@ -529,6 +465,9 @@ class CompanionMixin:
         if st == "dance":
             self._state_ttl -= 1
             if self._state_ttl <= 0 or self._mood != "dance":
+                # bailó un rato: descansa antes del próximo baile
+                self._dance_rest_until = time.monotonic() + random.uniform(*DANCE_REST_S)
+                self._state = "idle"
                 self._pick_behavior()
             return True
 
@@ -557,10 +496,11 @@ class CompanionMixin:
         if st == "hidden":
             return True
 
-        if st == "work":
-            self._state_ttl -= 1
-            if self._state_ttl <= 0:
-                self._end_work()
+        if st == "leave":                   # enojada: se va hasta el borde
+            if self._move_toward(self._leave_x):
+                self._speed = 0
+                self._set_pose(self._pose_or("angry", "idle"))
+                self._leave_fade()
             return True
 
         self._chase_ttl -= 1
@@ -629,21 +569,13 @@ class CompanionMixin:
         if st == "stretch":
             p = math.sin(min(1.0, self._stretch_t / 36.0) * math.pi)
             return 1.0 - 0.06 * p, 1.0 + 0.14 * p, 2.0 * p, 0.0
-        if st in ("chase", "flee", "to_hide", "seek_sleep"):
+        if st in ("chase", "flee", "to_hide", "seek_sleep", "leave"):
             p = self._walk_phase * math.pi
             air = abs(math.sin(p))
             sy = 0.95 + 0.07 * air
             return 1.0 + (1.0 - sy) * 0.8, sy, 7.0 * math.sin(p) + 4 * self._dir, 0.07 * air
         if st == "count":
             return 1.0, 1.0, 0.0, 0.0
-        if st == "work":
-            # asiente con cada tecla (cabeceo que se apaga en ~0,2 s) hacia un
-            # lado y al siguiente hacia el otro; entre teclas, se mece
-            dt = t - self._beat_t0
-            k = self._beat_k * (math.exp(-dt / 1.7) if dt >= 0 else 0.0)
-            sway = (1.2, 2.0, 3.5)[self._beat_level] * math.sin(t * 0.16)
-            lift = 0.025 * k if self._beat_level >= 2 else 0.0
-            return 1.0 + 0.035 * k, 1.0 - 0.075 * k, 6.0 * k * self._beat_side + sway, lift
         if st in ("idle", "rest"):
             if self._mood == "tired":                 # jadea, cabizbaja
                 b = math.sin(t * 0.9)

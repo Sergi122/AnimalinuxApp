@@ -10,6 +10,7 @@ from gi.repository import Gtk, GLib  # noqa: E402
 
 from .. import settings  # noqa: E402
 from ..core import companion as comp_mod  # noqa: E402
+from ..core import counter as _counter  # noqa: E402
 from ..i18n import tr  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 
@@ -52,12 +53,9 @@ class CompanionWindow(Gtk.Window):
         hours.append(self._spin("night_end", 0, 23))
         box.append(hours)
 
-        # ── tu ritmo: teclado y clics ────────────────────────────────────
-        box.append(gw.section_title(tr("⌨ Tu teclado y tus clics")))
-        self._switch("react_keys", tr("⌨ Te acompañan mientras escribes"),
-                     tr("Dejan lo que hacen, te miran y asienten con cada tecla. Si escribes rápido y seguido, bailan; tras un buen rato te animan."))
-        self._switch("react_clicks", tr("🖱 Miran hacia donde haces clic"),
-                     tr("Con muchos clics seguidos, la más cercana sale a perseguir el cursor."))
+        # ── mascotas Contador: teclado y clics ───────────────────────────
+        box.append(gw.section_title(tr("⌨ Mascotas Contador: tu teclado y tus clics")))
+        box.append(gw.note(tr("Solo las mascotas de tipo «Contador» sienten tus teclas y tus clics: pulsan con su dibujo y llevan la cuenta del día. La escucha se enciende sola mientras haya una en el escritorio; las demás mascotas solo reaccionan cuando las tocas.")))
         self._feel_lbl = Gtk.Label(xalign=0)
         self._feel_lbl.set_wrap(True)
         self._feel_lbl.add_css_class("dim-label")
@@ -68,7 +66,9 @@ class CompanionWindow(Gtk.Window):
         self._feel_btn.set_halign(Gtk.Align.START)
         self._feel_btn.connect("clicked", lambda _b: self._grant_input())
         box.append(self._feel_btn)
-        box.append(gw.note(tr("🔒 Privacidad: AnimaLinux solo sabe QUE tocaste una tecla, nunca cuál. No guarda ni envía nada.")))
+        box.append(gw.note(tr("🔒 Privacidad: las teclas se muestran un instante y se olvidan. Solo se guarda el total del día (un número). Nada se envía a ninguna parte.")))
+        self._switch("annoy_leave", tr("😤 Si la molestas mucho, se enoja y se va"),
+                     tr("Con muchísimos clics seguidos sobre una mascota, se va y se apaga: la vuelves a encender en el panel."))
 
         # ── juego ────────────────────────────────────────────────────────
         box.append(gw.section_title(tr("A jugar")))
@@ -245,13 +245,14 @@ class CompanionWindow(Gtk.Window):
         if c is None or not hasattr(self, "_feel_lbl"):
             return
         st, src = c.input_status()
-        on = bool(comp_mod.cfg("react_keys") or comp_mod.cfg("react_clicks"))
+        on = bool(c.counter_needs())
         if getattr(self, "_granting", False):
             text = tr("Esperando tu contraseña…")
         elif not on:
-            text = ""
+            text = tr("Ahora no hay ninguna mascota Contador en el escritorio: el teclado y el mouse no se escuchan.")
         elif st == "ok":
-            text = tr("✅ Funcionando.")
+            text = tr("✅ Funcionando. Hoy: {x0}", x0=_counter.sign_text(
+                {"keys", "clicks"}, c.counts.keys, c.counts.clicks))
         elif st == "no_permission":
             text = tr("En Wayland ningún programa siente el teclado sin permiso. Dale a tu usuario permiso para leerlo (grupo «input», el mismo que usan ydotool o los atajos globales): te pedirá tu contraseña una sola vez.")
         else:
@@ -279,7 +280,8 @@ class CompanionWindow(Gtk.Window):
             self._granting = False
             c = self._comp()
             if ok and c is not None:
-                c.feel.restart()
+                c.feel.stop()
+                c.apply_input()
             self._refresh_feel()
             if not ok:
                 self._feel_lbl.set_text(tr("No se dio el permiso (¿cancelaste?). Puedes intentarlo otra vez."))

@@ -17,7 +17,8 @@ mascot.json:
       "name": "Theresa",
       "author": "tu_nombre",
       "fps": 12,
-      "poses": ["default", "walk", "idle"]
+      "poses": ["default", "walk", "idle"],
+      "type": "life"            (opcional: "gif" | "life" | "counter")
     }
 
 Cualquiera puede crear un pack (un solo gif basta: se vuelve la pose 'default')
@@ -68,7 +69,11 @@ def export_pack(library, anim_id, dest_path):
         "author": anim.get("author", ""),
         "fps": anim.get("fps", 12),
         "poses": list(poses_found.keys()),
+        "type": anim.get("mode", "gif"),
     }
+    if anim.get("mode") == "counter":
+        meta["counter"] = anim.get("counter", "auto")
+        meta["show_key"] = bool(anim.get("show_key", True))
 
     with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
@@ -140,9 +145,17 @@ def import_pack(library, pack_path):
         raise
 
     library.add(anim_id, _clean_text(meta.get("name"), "Mascota"), fc, w, h)
+    from .core import counter as _counter
+    extra = {}
+    mode = _counter.detect_mode(poses, meta.get("type"))
+    if mode == "counter":
+        if meta.get("counter") in _counter.COUNT_MODES:
+            extra["counter"] = meta["counter"]
+        if isinstance(meta.get("show_key"), bool):
+            extra["show_key"] = meta["show_key"]
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
-                   poses=poses)
+                   poses=poses, mode=mode, **extra)
     return anim_id
 
 

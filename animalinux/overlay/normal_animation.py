@@ -624,6 +624,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         return cursor_pos()
 
     def _on_click(self, gesture, n_press, x, y):
+        if self.annoy_click():
+            return                            # ya se va, enojada
         if self.mode == "life":
             self._react_to_touch()
         elif self.mode == "toy":
@@ -712,13 +714,21 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         frames = self._frames_for(self._pose)
         if self._paused or len(frames) == 0:
             return True
+        if self.mode == "counter" and self._counter_tick(frames):
+            return True
         # Idea 2: el caminado avanza con la DISTANCIA recorrida (no con un fps
         # fijo), así los pies no "patinan". _walk_phase lo alimenta el behavior
         # tick (px/zancada). Para el resto de poses, avance normal por tiempo.
         if self.mode == "life" and self._pose == "walk" and self._state == "walk":
             self._index = int(self._walk_phase) % len(frames)
         else:
-            self._index = (self._index + 1) % len(frames)
+            # «loop_from»: la pose tiene una INTRO que se ve una sola vez (ej. acostarse
+            # antes de dormir); al terminar vuelve al cuadro indicado, no al 0.
+            nxt = self._index + 1
+            if nxt >= len(frames):
+                nxt = int(self.anim.get("loop_from", {}).get(self._pose, 0)) if self.mode == "life" else 0
+                nxt = nxt if 0 <= nxt < len(frames) else 0
+            self._index = nxt
         self._paintable.set_texture(frames[self._index])
         return True
 
@@ -770,6 +780,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         return False
 
     def set_mode(self, mode):
+        was = self.mode
         self.mode = mode
         self.anim["mode"] = mode
         if mode == "life":
@@ -777,6 +788,10 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             self._enter_life()
         else:
             self._exit_life()
+        if was == "counter" and mode != "counter":
+            self.counter_off()
+        if mode == "counter" or was == "counter":
+            self._pose, self._index = "default", 0
 
     def set_paused(self, paused):
         if paused == self._paused:

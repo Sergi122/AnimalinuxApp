@@ -35,7 +35,7 @@ animalinux --show
 | **Editor de animación** | Estilo Toon Boom Harmony: capas raster y vectoriales, hoja de exposición, papel cebolla, mesa de luz, cámara animada, 12 pinceles, GIF/MP4/PNG ([guía](docs/es/editor-animacion.md)) |
 | **Deportes** | Fútbol, vóley, básquet, ping-pong y tenis: juegas con el ratón contra tus mascotas |
 | **Compañía** | Bailan con la música, se cansan con la CPU al máximo, se sobresaltan con las notificaciones, se preocupan con la batería baja y duermen más de noche. Pomodoro y recordatorios de tomar agua y pararte |
-| **Tu teclado y tus clics** | Mientras escribes dejan lo que hacen, te miran y asienten con cada tecla; si vas rápido y seguido, bailan. Miran hacia donde haces clic. **Solo detecta QUE escribes, nunca QUÉ escribes** (ver abajo) |
+| **Mascotas Contador** | Un tercer tipo de mascota que pulsa con cada tecla o clic que haces (un gato que teclea tus teclas, un gato que da un zarpazo a un ratón con cada clic…) y lleva la cuenta del día en un cartelito. La escucha del teclado y el mouse se enciende **solo mientras haya una Contador en el escritorio**; las demás mascotas solo reaccionan cuando las tocas (ver abajo) |
 | **Ligera** | La ventana principal muestra en vivo cuánta CPU y memoria gasta la app, con todas tus mascotas |
 | **Packs** | Comparte mascotas como `.alpack` y baja las de otros desde el catálogo. También importa packs Shimeji |
 | **7 idiomas** | Español, English, Português, Français, Deutsch, 日本語, 中文 |
@@ -104,13 +104,15 @@ y los demás escritorios XDG.
 
 ## Tu teclado y tus clics: qué se detecta y qué no
 
-Se puede apagar en **Compañía → ⌨ Tu teclado y tus clics**.
+Solo las mascotas **Contador** usan tu teclado y tu mouse, y la escucha se
+enciende **solo mientras haya una en el escritorio** (si la quitas, se apaga).
 
-- **Solo se detecta QUE tocaste una tecla, nunca CUÁL.** El código de la tecla
-  se descarta en el mismo instante en que se lee ([`animalinux/core/inputfeel.py`](animalinux/core/inputfeel.py)):
-  no se guarda, no se cuenta por tecla, no se escribe en ningún archivo y no
-  sale de tu equipo. De los clics solo se usa el botón (izquierdo, medio o
-  derecho) para que la mascota mire hacia el cursor.
+- La tecla que pulsas se muestra un instante sobre la mascota (se puede apagar
+  en cada una) y se olvida ([`animalinux/core/inputfeel.py`](animalinux/core/inputfeel.py),
+  [`animalinux/core/counter.py`](animalinux/core/counter.py)): las teclas **nunca**
+  se escriben en un archivo ni salen de tu equipo. Solo se guardan los totales
+  del día (dos números). De los clics solo se usa el botón.
+- Con **No molestar** (o al compartir pantalla) la escucha se apaga.
 - **Wayland** (Hyprland, Sway, GNOME, KDE): por seguridad, ningún programa
   siente el teclado sin permiso. La app lee `/dev/input`, para lo que tu usuario
   necesita estar en el grupo `input` (el mismo que usan ydotool o los atajos
@@ -118,8 +120,8 @@ Se puede apagar en **Compañía → ⌨ Tu teclado y tus clics**.
   que pide tu contraseña con `pkexec`. Ten en cuenta que ese grupo deja leer el
   teclado a cualquier programa de tu usuario, no solo a AnimaLinux.
 - **X11** (sesiones Xorg de GNOME, Cinnamon, MATE, Xfce): no hace falta nada.
-- **Windows (AnimaWin)**: ni siquiera mira las teclas: el sistema solo le dice
-  *cuándo* hubo actividad y, si el ratón no se movió, fue el teclado.
+- **Windows (AnimaWin)**: no mira qué tecla fue: el sistema solo le dice
+  *cuándo* hubo actividad y, si el ratón no se movió, fue el teclado (no muestra la tecla).
 
 ## Documentación
 

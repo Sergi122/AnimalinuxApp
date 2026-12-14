@@ -1168,6 +1168,8 @@ window.ctl {{
 }}
 .mbadge-life {{ background-color: rgba({G1_RGB},0.22); color: {G1L}; }}
 .mbadge-gif  {{ background-color: rgba({G2_RGB},0.17);  color: {G2L}; }}
+.mbadge-counter {{ background-color: rgba(255,196,64,0.20); color: #ffd36b; }}
+.mcard-warn {{ color: #ffb454; font-size: 0.85em; }}
 .mbadge-live {{ background-color: rgba({OK_RGB},0.20); color: {GREEN}; }}
 entry.mcard-title {{
   background-color: transparent;

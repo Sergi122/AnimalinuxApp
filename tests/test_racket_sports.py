@@ -269,3 +269,40 @@ def test_blade_hitbox_is_the_straight_blade_not_a_circle():
     m.you_tilt = 75.0
     m.mouse = (b.x - b.r - 1, b.y - r * 0.9)
     assert not m._paddle_hit(b)
+
+
+@pytest.mark.parametrize("cls", [PingPong, Tennis])
+def test_soft_downward_hit_does_not_rocket_off_the_table(cls):
+    """Antes un toque suave con la cara cerrada salía a la velocidad MÁXIMA
+    (el ajuste de profundidad no veía la mesa), chocaba con tu lado y
+    rebotaba disparado. Ahora sale con la fuerza real de tu golpe, nunca por
+    encima de tu tope, y el bote conserva el ángulo de llegada."""
+    import math
+    m = _match(cls)
+    _rally(m, "pets")
+    m.bounces = 1
+    b = m.ball
+    b.x, b.y, b.vx, b.vy = m.net_x - m.W * 0.2, m.surf_y - 60, -6.0, 2.0
+    m.you_tilt = 50.0
+    m.mouse, m.mvx, m.mvy = (b.x - 4, b.y), 8.0, 2.4
+    assert m._paddle_hit(b)
+    cap = m.MAX_BALL * m.S * m.YOU_CAP
+    v_hit = math.hypot(b.vx, b.vy)
+    assert v_hit <= cap + 1e-6 and v_hit < 0.6 * cap      # suave sale suave
+    x, y, vx, vy = b.x, b.y, b.vx, b.vy
+    for _ in range(100):
+        x, y, vx, vy, ev = m._step(x, y, vx, vy)
+        if isinstance(ev, tuple):
+            break
+    assert isinstance(ev, tuple)
+    # bote: sube como mucho lo que bajaba (nunca sale «disparada») y mantiene la dirección
+    assert vy < 0 and vx > 0
+    assert math.hypot(vx, vy) <= v_hit * 1.1
+
+
+def test_surface_bounce_softens_hard_impacts():
+    m = _match(PingPong)
+    vy_soft, _ = m.surface_bounce(5.0, 4.0)
+    vy_hard, _ = m.surface_bounce(5.0, 20.0)
+    assert -vy_soft / 4.0 > -vy_hard / 20.0           # el golpe fuerte pierde más
+    assert -vy_hard < 20.0

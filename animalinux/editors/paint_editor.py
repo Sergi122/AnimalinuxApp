@@ -1007,6 +1007,7 @@ class PaintEditor(Gtk.Window):
             pose_dir = fd if pose == "default" else fd / pose
             pose_dir.mkdir(parents=True, exist_ok=True); self._export_frames(pose_dir)
             self.app.library.add(aid, name, n, s.w, s.h); self.app.library.update(aid, fps=fps)
+            if self._guided == "counter": self.app.library.update(aid, mode="counter")
             importer.ensure_flipped(pose_dir)
             if pose != "default": self.app.register_pose(aid, pose, fps)
             self.anim_id = aid; self._flash(tr("Animación «{name}» creada.", name=name))
@@ -1027,7 +1028,7 @@ class PaintEditor(Gtk.Window):
         if not self.anim_id: return
         from .. import tips
         anim = self.app.library.animations.get(self.anim_id, {})
-        nxt = tips.next_missing(anim.get("poses", []))
+        nxt = tips.next_missing(anim.get("poses", []), anim.get("mode") or ("counter" if self._guided == "counter" else None))
         if nxt: self.pose_entry.set_text(nxt); self._show_tip(nxt)
         else: self._flash(tr("¡Todas las poses creadas!"))
 

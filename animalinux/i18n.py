@@ -21,6 +21,7 @@ _T: dict[str, dict[str, str]] = {
     # ── ventana principal ──────────────────────────────────────────────────────
     "app_title":            {"es":"AnimaLinux","en":"AnimaLinux","pt":"AnimaLinux","fr":"AnimaLinux","de":"AnimaLinux","ja":"AnimaLinux","zh":"AnimaLinux"},
     "tab_normal":           {"es":"Normal (GIF)","en":"Normal (GIF)","pt":"Normal (GIF)","fr":"Normal (GIF)","de":"Normal (GIF)","ja":"通常 (GIF)","zh":"普通 (GIF)"},
+    "tab_counter":          {"es":"Contador","en":"Counter","pt":"Contador","fr":"Compteur","de":"Zähler","ja":"カウンター","zh":"计数器"},
     "tab_vida":             {"es":"Con vida","en":"With life","pt":"Com vida","fr":"Avec vie","de":"Mit Leben","ja":"生き生き","zh":"有生命"},
     "new_normal":           {"es":"Nueva animación GIF","en":"New GIF animation","pt":"Nova animação GIF","fr":"Nouvelle animation GIF","de":"Neue GIF-Animation","ja":"新しいGIFアニメ","zh":"新建GIF动画"},
     "new_vida":             {"es":"Nueva animación con vida","en":"New living animation","pt":"Nova animação com vida","fr":"Nouvelle animation vivante","de":"Neue lebendige Animation","ja":"新しい生きアニメ","zh":"新建生动动画"},
@@ -138,6 +139,7 @@ _T: dict[str, dict[str, str]] = {
     "del_title":            {"es":"¿Borrar «{n}»?","en":"Delete “{n}”?","pt":"Apagar «{n}»?","fr":"Supprimer « {n} » ?","de":"„{n}“ löschen?","ja":"「{n}」を削除しますか?","zh":"删除「{n}」?"},
     "del_detail":           {"es":"Se eliminará la mascota y todos sus dibujos. No se puede deshacer.","en":"The pet and all its drawings will be removed. This cannot be undone.","pt":"O mascote e todos os desenhos serão removidos. Não pode ser desfeito.","fr":"La mascotte et tous ses dessins seront supprimés. Action irréversible.","de":"Das Haustier und alle Zeichnungen werden entfernt. Nicht rückgängig zu machen.","ja":"ペットとすべての絵が削除されます。元に戻せません。","zh":"将删除宠物及其所有绘图,无法撤销。"},
     "badge_life":           {"es":"CON VIDA","en":"LIVING","pt":"COM VIDA","fr":"VIVANTE","de":"LEBENDIG","ja":"生き","zh":"有生命"},
+    "badge_counter":        {"es":"CONTADOR","en":"COUNTER","pt":"CONTADOR","fr":"COMPTEUR","de":"ZÄHLER","ja":"カウンター","zh":"计数器"},
     "badge_gif":            {"es":"GIF","en":"GIF","pt":"GIF","fr":"GIF","de":"GIF","ja":"GIF","zh":"GIF"},
     "badge_live":           {"es":"EN EL ESCRITORIO","en":"ON DESKTOP","pt":"NA ÁREA","fr":"AU BUREAU","de":"AUF DEM DESKTOP","ja":"表示中","zh":"桌面上"},
     "meta_poses":           {"es":"{n} poses","en":"{n} poses","pt":"{n} poses","fr":"{n} poses","de":"{n} Posen","ja":"{n} ポーズ","zh":"{n} 个姿势"},
