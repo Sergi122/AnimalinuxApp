@@ -708,23 +708,27 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             pass
         self._refresh_floor_offset()
 
+    def refresh_floor_gap(self):
+        self._refresh_floor_offset()
+
     def _refresh_floor_offset(self):
         """Mide en vivo el panel anclado ABAJO (struts EWMH, ver _x11_panel)
         para que la mascota se pose encima de la barra y no detrás. Con el
         panel arriba/al lado el hueco es 0; si no se puede medir se conserva
         el valor de install.sh."""
-        gap = _x11_panel.bottom_gap(
-            getattr(self, "_mon_x", 0), getattr(self, "_mon_y", 0),
-            self._screen_w, self._screen_h)
-        if gap is None or not 0 <= gap <= 120:
-            return
-        if gap != self._floor_offset_y:
-            self._floor_offset_y = gap
-            if self.mode == "life" and self._floor_y:
-                scale = self.anim.get("scale", 1.0)
-                h = int(self.anim.get("height", 100) * scale)
-                self._floor_y = max(0, self._screen_h - gap - h)
-                self._ground_y = self._floor_y
+        from ..backends.linux import workarea
+        mon = (getattr(self, "_mon_x", 0), getattr(self, "_mon_y", 0),
+               self._screen_w, self._screen_h)
+        ins = None
+        if workarea.i3_running():            # i3: su IPC sabe de i3bar y gaps
+            ins = workarea.i3_insets(*mon)
+        if ins is None:
+            ins = workarea.sane(_x11_panel.insets(*mon), *mon[2:])
+        if ins is not None and self._floor_y:
+            self._apply_insets(ins)
+        elif ins is not None:                # aún sin suelo: solo guardar
+            self._inset_l, self._inset_t, self._inset_r = ins[:3]
+            self._floor_offset_y = ins[3]
 
     # ---------- animación de frames ----------
     def _schedule_anim(self):
@@ -766,8 +770,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         self._overlay.queue_resize()
         self.queue_resize()
         if self.mode == "life":
-            self._floor_y = max(0, self._screen_h - self._floor_offset_y - h)
-            self._set_position(self._x, self._floor_y)
+            self._floor_y = max(self._inset_t, self._screen_h - self._floor_offset_y - h)
+            self._set_position(min(max(self._x, self._x_lo()), self._x_hi(w)), self._floor_y)
         else:
             self._set_position(self._x, self._y)
 

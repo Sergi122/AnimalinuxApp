@@ -177,7 +177,7 @@ class LiveAnimationMixin(CompanionMixin):
             climb_h = self._floor_y - gt
             if 40 <= climb_h <= max_h and (lx1 - lx0) >= self._cat_w + 10:
                 sx = min(max(self._x, lx0 + 5), lx1 - self._cat_w - 5)
-                if 0 <= sx <= self._screen_w - self._cat_w:
+                if self._x_lo() <= sx <= self._x_hi():
                     d = abs(sx - self._x)
                     if best is None or d < best[0]:
                         best = (d, sx, gt, climb_h)
@@ -306,8 +306,9 @@ class LiveAnimationMixin(CompanionMixin):
         h = int(self.anim.get("height", 100) * scale)
         self._phys_k = max(0.6, min(1.8, h / float(REF_HEIGHT)))
         self._gravity = GRAVITY * self._phys_k
-        self._floor_y = max(0, self._screen_h - self._floor_offset_y - h)
+        self._floor_y = max(self._inset_t, self._screen_h - self._floor_offset_y - h)
         self._ground_y = self._floor_y
+        self._x = min(max(self._x, self._x_lo()), self._x_hi())
         self._last_interaction = GLib.get_monotonic_time()
         self._set_position(self._x, self._floor_y)
         self._pick_behavior()
@@ -558,10 +559,10 @@ class LiveAnimationMixin(CompanionMixin):
         if self._state == "toss":
             scale = self.anim.get("scale", 1.0)
             w = int(self.anim.get("width", 100) * scale)
-            right = max(0, self._screen_w - w)
+            left, right = self._x_lo(), self._x_hi(w)
             nx = self._x + self._toss_vx
-            if nx <= 0:
-                nx = 0
+            if nx <= left:
+                nx = left
                 self._toss_vx = abs(self._toss_vx) * 0.55
             elif nx >= right:
                 nx = min(nx, self._x)
@@ -573,6 +574,9 @@ class LiveAnimationMixin(CompanionMixin):
             self._toss_vx *= 0.88
             self._toss_vy += self._gravity
             ny = self._y + int(self._toss_vy)
+            if ny < self._y_lo():               # tocó la barra de arriba: rebota
+                ny = self._y_lo()
+                self._toss_vy = abs(self._toss_vy) * 0.3
             center = nx + self._cat_w / 2
             ground = self._ground_for_x(center, self._y)
             if ny >= ground:
@@ -632,17 +636,19 @@ class LiveAnimationMixin(CompanionMixin):
         if self._state == "walk":
             scale = self.anim.get("scale", 1.0)
             w = int(self.anim.get("width", 100) * scale)
-            right = max(0, self._screen_w - w)
+            left, right = self._x_lo(), self._x_hi(w)
             if self._x > right:
                 self._dir, self._facing_left = -1, True
                 nx = self._x - self._speed
+            elif self._x < left:
+                self._dir, self._facing_left = 1, False
+                nx = self._x + self._speed
             else:
                 nx = self._x + self._dir * self._speed
-                if nx <= 0:
-                    nx, self._dir, self._facing_left = 0, 1, False
+                if nx <= left:
+                    nx, self._dir, self._facing_left = left, 1, False
                 elif nx >= right:
                     nx, self._dir, self._facing_left = right, -1, True
-            nx = max(0, nx)
             stride = max(8.0, self._cat_w * 0.45)
             self._walk_phase += abs(self._dir * self._speed) / stride
             center = nx + self._cat_w / 2

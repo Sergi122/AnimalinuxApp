@@ -56,12 +56,23 @@ class MascotManager:
     # (GIF quietos) se quedan en el escritorio donde las pusiste: al cambiar
     # de escritorio se esconden y al volver reaparecen en su sitio.
     def start_floor_watch(self):
-        """KDE Wayland: si cambia la barra de tareas, mover el suelo."""
+        """Si aparece, se mueve o desaparece una barra (Waybar, Quickshell,
+        panel de KDE...), mover el suelo y las paredes de las mascotas. KDE
+        avisa solo; en el resto se vuelve a medir cada pocos segundos (la
+        medida es una consulta barata al compositor, con caché)."""
         if backend.NAME != "linux":
             return
         from ..backends.linux import kwin
         if kwin.active():
             kwin.bridge().on_area(self._on_area)
+        else:
+            from gi.repository import GLib
+            GLib.timeout_add_seconds(6, self._area_tick)
+
+    def _area_tick(self):
+        if not self.hidden:
+            self._on_area()
+        return True
 
     def _on_area(self):
         for win in list(self.mascots.values()) + list(self.toys.values()):

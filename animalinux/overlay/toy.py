@@ -38,7 +38,7 @@ class ToyMixin:
 
     def _enter_toy(self):
         self.toy_kind = self.anim.get("toy", "ball")
-        self._floor_y = max(0, self._screen_h - self._floor_offset_y - self._cat_h)
+        self._floor_y = max(self._inset_t, self._screen_h - self._floor_offset_y - self._cat_h)
         self._ground_y = self._floor_y
         self._toy_rest_since = GLib.get_monotonic_time()
         if self._behavior_id is None and not self._paused:
@@ -76,13 +76,13 @@ class ToyMixin:
         self._tvy += 1.1 * gk
         nx = self._x + self._tvx
         ny = self._y + self._tvy
-        right = max(0, self._screen_w - self._cat_w)
-        if nx <= 0:
-            nx, self._tvx = 0, abs(self._tvx) * 0.7
+        left, right = self._x_lo(), self._x_hi()
+        if nx <= left:
+            nx, self._tvx = left, abs(self._tvx) * 0.7
         elif nx >= right:
             nx, self._tvx = right, -abs(self._tvx) * 0.7
-        if ny < 0:
-            ny, self._tvy = 0, abs(self._tvy) * 0.5
+        if ny < self._y_lo():
+            ny, self._tvy = self._y_lo(), abs(self._tvy) * 0.5
         ground = self._ground_for_x(nx + self._cat_w / 2, self._y)
         on_ground = False
         if ny >= ground:

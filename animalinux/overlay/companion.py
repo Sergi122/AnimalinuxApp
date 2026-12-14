@@ -80,6 +80,46 @@ def _top_gap(tex):
 
 
 class CompanionMixin:
+    # Área usable (ver backends/linux/workarea.py): lo que ocupan las barras
+    # a la izquierda, arriba y a la derecha. Abajo es _floor_offset_y.
+    _inset_l = 0
+    _inset_t = 0
+    _inset_r = 0
+
+    def _x_lo(self):
+        """x mínima: pegada a la barra o borde izquierdo."""
+        return self._inset_l
+
+    def _x_hi(self, w=None):
+        """x máxima para que el sprite (de ancho w) no pase la barra derecha."""
+        w = self._cat_w if w is None else w
+        return max(self._inset_l, self._screen_w - self._inset_r - w)
+
+    def _y_lo(self):
+        return self._inset_t
+
+    def _apply_insets(self, ins):
+        """Nuevas medidas del área usable: mueve suelo y paredes, y si la
+        mascota quedó fuera (bajo una barra nueva) la trae adentro."""
+        if ins is None:
+            return False
+        l, t, r, b = (int(v) for v in ins)
+        if (l, t, r, b) == (self._inset_l, self._inset_t, self._inset_r,
+                            self._floor_offset_y):
+            return False
+        self._inset_l, self._inset_t, self._inset_r = l, t, r
+        self._floor_offset_y = b
+        if getattr(self, "mode", None) in ("life", "toy") and not getattr(self, "_dragging", False):
+            old = self._floor_y
+            self._floor_y = max(t, self._screen_h - b - self._cat_h)
+            if self._ground_y == old:
+                self._ground_y = self._floor_y
+            nx = min(max(self._x, self._x_lo()), self._x_hi())
+            ny = self._floor_y if self._y >= old - 1 else max(self._y, t)
+            if (nx, ny) != (self._x, self._y):
+                self._set_position(nx, ny)
+        return True
+
     _mood = None
     _say_id = 0
     _say_bubble = None
@@ -365,8 +405,8 @@ class CompanionMixin:
 
     def _move_toward(self, tx):
         """Un paso hacia tx por el suelo/plataforma. True al llegar."""
-        right = max(0, self._screen_w - self._cat_w)
-        tx = min(max(0.0, tx), right)
+        left, right = self._x_lo(), self._x_hi()
+        tx = min(max(left, tx), right)
         dx = tx - self._x
         if abs(dx) <= self._speed:
             nx = tx
@@ -551,10 +591,10 @@ class CompanionMixin:
         # chase / flee
         tx = self._chase_x
         if st == "flee":
-            right = max(0, self._screen_w - self._cat_w)
-            if self._x <= 0 or self._x >= right:
+            left, right = self._x_lo(), self._x_hi()
+            if self._x <= left or self._x >= right:
                 # acorralada contra el borde: se escabulle hacia el otro lado
-                self._chase_x = tx = (right if self._x <= 0 else 0)
+                self._chase_x = tx = (right if self._x <= left else left)
                 if random.random() < 0.3:
                     self._pounce(tx)
                     return True

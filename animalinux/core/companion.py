@@ -598,8 +598,8 @@ class HideAndSeek:
         spots = []
         for (x0, y0, x1, y1) in rects:
             if y0 <= top and y1 >= bottom and (x1 - x0) >= w._cat_w + 20:
-                lx0 = max(0, x0 - w._mon_x + 10)
-                lx1 = min(w._screen_w - w._cat_w, x1 - w._mon_x - w._cat_w - 10)
+                lx0 = max(w._x_lo(), x0 - w._mon_x + 10)
+                lx1 = min(w._x_hi(), x1 - w._mon_x - w._cat_w - 10)
                 if lx1 > lx0:
                     spots.append(random.uniform(lx0, lx1))
         if not spots:
@@ -630,7 +630,7 @@ class HideAndSeek:
             return True
         if self.phase == "seek":
             if s._state not in ("chase",) and not s.is_busy():
-                s.chase(random.uniform(0, s._screen_w - s._cat_w), "pet", run=False)
+                s.chase(random.uniform(s._x_lo(), s._x_hi()), "pet", run=False)
             if now - self.t_phase > self.seek_for:
                 h.unhide()
                 h.say(tr("¡Aquí estoy!"), 2.5)

@@ -97,7 +97,7 @@ class AnimaApp(Gtk.Application):
         self._prox_id = GLib.timeout_add(800, self.manager.check_proximity)
         # vigilar bordes de ventanas para que la mascota se suba/camine por ellos
         self.manager.start_platform_watch()
-        # KDE: si cambia la barra de tareas, mover el suelo
+        # si cambia una barra o panel, mover el suelo y las paredes
         self.manager.start_floor_watch()
         # compañía: reacciones al sistema, juguetes, juegos, Pomodoro...
         from .core.companion import Companion

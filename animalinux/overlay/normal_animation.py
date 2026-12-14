@@ -654,23 +654,29 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         # despertaba al proceso en cada vsync (~60 Hz × nº de mascotas).
 
     def refresh_floor_gap(self):
-        """KDE: hueco real de la barra de abajo (lo cuenta el puente de KWin)
-        para que la mascota camine encima del panel y no detrás."""
-        from ..backends.linux import kwin
-        if not kwin.active():
-            return
-        gap = kwin.bridge().bottom_gap(self._mon_x, self._mon_y,
-                                       self._screen_w, self._screen_h)
-        if gap is None or not 0 <= gap <= 200 or gap == self._floor_offset_y:
-            return
-        self._floor_offset_y = gap
-        if self.mode in ("life", "toy"):
-            old = self._floor_y
-            self._floor_y = max(0, self._screen_h - gap - self._cat_h)
-            if self._ground_y == old:
-                self._ground_y = self._floor_y
-            if self._y >= old - 1 and not self._dragging:
-                self._set_position(self._x, self._floor_y)
+        """Área usable real (barras, docks, márgenes reservados): la mascota
+        camina encima de la barra de abajo, rebota en las de los costados y no
+        sube detrás de la de arriba. KDE la cuenta por el puente de KWin;
+        Hyprland, Sway y el resto, backends/linux/workarea.py."""
+        from ..backends.linux import kwin, workarea
+        mon = (self._mon_x, self._mon_y, self._screen_w, self._screen_h)
+        if kwin.active():
+            ins = workarea.sane(kwin.bridge().insets(*mon), *mon[2:])
+        else:
+            ins = workarea.wayland_insets(self._gdk_monitor(), *mon,
+                                          on_done=self._apply_insets)
+        self._apply_insets(ins)
+
+    def _gdk_monitor(self):
+        try:
+            display = self.get_display() or Gdk.Display.get_default()
+            surf = self.get_surface()
+            if surf is not None:
+                return display.get_monitor_at_surface(surf)
+            mons = display.get_monitors()
+            return mons.get_item(0) if mons.get_n_items() else None
+        except Exception:  # noqa: BLE001
+            return None
 
     def _update_screen_size(self):
         try:
@@ -738,8 +744,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         self._overlay.queue_resize()
         self.queue_resize()
         if self.mode == "life":
-            self._floor_y = max(0, self._screen_h - self._floor_offset_y - h)
-            self._set_position(self._x, self._floor_y)
+            self._floor_y = max(self._inset_t, self._screen_h - self._floor_offset_y - h)
+            self._set_position(min(max(self._x, self._x_lo()), self._x_hi(w)), self._floor_y)
         else:
             self._set_position(self._x, self._y)   # actualiza también la región
 

@@ -263,6 +263,14 @@ class KWinBridge:
     def on_area(self, cb):
         self._area_cbs.append(cb)
 
+    def insets(self, mon_x, mon_y, w, h):
+        """(izq, arriba, der, abajo) que ocupan los paneles en ese monitor."""
+        for (mx, my, mw, mh, ax, ay, aw, ah) in self.areas:
+            if mx == mon_x and my == mon_y:
+                return (max(0, ax - mx), max(0, ay - my),
+                        max(0, (mx + mw) - (ax + aw)), max(0, (my + mh) - (ay + ah)))
+        return None
+
     def bottom_gap(self, mon_x, mon_y, w, h):
         """px que ocupan los paneles abajo en ese monitor (o None)."""
         for (mx, my, mw, mh, ax, ay, aw, ah) in self.areas:
