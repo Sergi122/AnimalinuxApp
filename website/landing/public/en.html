@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09080d">
+<title>AnimaLinux — pixel art pets that live on your Linux desktop</title>
+<meta name="description" content="Pixel art pets that live on your Linux desktop. They walk around, dance to your music and play sports, and you can draw your own with the built in editor. Free and open source (MIT). Works on Hyprland, Sway, KDE, GNOME, Xfce and Windows.">
+<meta property="og:title" content="AnimaLinux — pixel art pets for your Linux desktop">
+<meta property="og:description" content="They walk around, dance to your music and play sports, and you can draw your own with the built in editor. Free and open source (MIT).">
+<meta property="og:image" content="https://animalinux.web.app/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/logo.png">
+<link rel="alternate" hreflang="es" href="https://animalinux.web.app/">
+<link rel="alternate" hreflang="en" href="https://animalinux.web.app/en">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="prog"></div>
+<div class="bg"><i></i><i></i><i></i></div>
+<div id="spot"></div>
+
+<header class="nav">
+  <a class="brand" href="/en"><img src="assets/logo.png" alt="">AnimaLinux</a>
+  <a class="l hide" href="#features">Features</a>
+  <a class="l hide" href="#compania">Company</a>
+  <a class="l hide" href="#deportes">Sports</a>
+  <a class="l hide" href="#editores">Editors</a>
+  <a class="l hide" href="#instalar">Install</a>
+  <a class="l hide" href="https://github.com/Sergi122/AnimalinuxApp">GitHub</a>
+  <a class="l hide hide2" href="https://discord.gg/wshjY2WChB">Discord</a>
+  <a class="l hide hide2" href="https://github.com/sponsors/Sergi122">Donate</a>
+  <a class="l lang" href="/" hreflang="es" lang="es" title="Español">ES</a>
+  <a class="btn primary sm cta" href="https://animalinux-community.web.app">Community</a>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap g" data-hero>
+    <div>
+      <a class="pill" href="https://github.com/Sergi122/AnimalinuxApp/releases"><b>v0.8.5.1</b> Free and open source · MIT →</a>
+      <h1 data-words>Pixel art pets that <span class="grad">live</span> on your Linux desktop</h1>
+      <p class="sub">They walk around, dance to your music and play sports, and you can draw your own with the built in editor. Works on Hyprland, Sway, KDE, GNOME, Xfce and Windows.</p>
+      <div class="acts">
+        <a class="btn primary" id="dl-main" href="#instalar" data-win="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.5.1/AnimaWin-Setup-0.8.5.1.exe">Install now ↓</a>
+        <a class="btn" href="https://animalinux-community.web.app">🔍 Browse pets</a>
+        <a class="btn" href="https://github.com/Sergi122/AnimalinuxApp">GitHub</a>
+        <a class="btn" href="https://discord.gg/wshjY2WChB">💬 Discord</a>
+      </div>
+    </div>
+    <div class="desk demo" data-parallax="0.06">
+      <div class="bar"><span></span><span></span><span></span></div>
+      <video autoplay muted loop playsinline preload="auto" poster="assets/demo_poster.webp" width="960" height="540"
+             aria-label="A panda walks, waves and kicks a ball; then three pets nod and dance while you type in a terminal">
+        <source src="assets/demo.webm" type="video/webm">
+        <source src="assets/demo.mp4" type="video/mp4">
+      </video>
+    </div>
+  </div>
+</section>
+
+<div class="marq" aria-hidden="true"><div>
+  <span>Hyprland</span><span>Sway</span><span>KDE Plasma</span><span>GNOME</span><span>Xfce</span><span>Cinnamon</span><span>MATE</span><span>Arch</span><span>CachyOS</span><span>Ubuntu</span><span>Fedora</span><span>Linux Mint</span><span>Windows 10</span><span>Windows 11</span>
+  <span>Hyprland</span><span>Sway</span><span>KDE Plasma</span><span>GNOME</span><span>Xfce</span><span>Cinnamon</span><span>MATE</span><span>Arch</span><span>CachyOS</span><span>Ubuntu</span><span>Fedora</span><span>Linux Mint</span><span>Windows 10</span><span>Windows 11</span>
+</div></div>
+
+<section class="statement"><div class="wrap">
+  <p class="scrub-text">Draw a character. Give it poses. <em>Watch it walk, jump and grab your mouse</em> on top of your own windows.</p>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <p class="eyebrow rv">What's inside</p>
+  <h2 class="rv">Everything to create, animate<br>and <span class="grad">share</span>.</h2>
+  <p class="lede rv">From the first pixel to your pet walking on top of your windows.</p>
+  <div class="bento">
+    <div class="card b1 rv" data-tilt><div class="ico">✏️</div><h3>Pixel editor</h3><p>Aseprite-style: layers, timeline, pixel-perfect, inks, symmetry, tiled mode, lasso and magic wand, with the same shortcuts.</p></div>
+    <div class="card b2 rv" data-tilt style="--d:80ms"><div class="ico">🖌</div><h3>Animation editor</h3><p>Toon Boom Harmony-style: raster and vector layers, exposure sheet, onion skin, light table, animated camera, 12 brushes and GIF/MP4 export.</p></div>
+    <div class="card b3 rv" data-tilt><div class="ico">🪟</div><h3>Transparent overlay</h3><p>One window per pet with real physics and up to 15 poses: idle, walk, greet, kiss, jump, angry, grab, fall, sleep, dance, tired, worried, surprised and stretch.</p></div>
+    <div class="card b4 rv" data-tilt style="--d:80ms"><div class="ico">📦</div><h3>.alpack packs</h3><p>Import or export whole characters with all their poses and share them with the community. Shimeji packs import too.</p></div>
+    <div class="card b5 rv" data-tilt style="--d:160ms"><div class="ico">🖥</div><h3>Linux and Windows</h3><p>Hyprland, Sway and <b>KDE Plasma on Wayland</b> with native layer-shell; GNOME, Xfce, Cinnamon or MATE through X11; and Windows 10/11 with native Win32 windows.</p></div>
+    <div class="card b6 rv">
+      <div><h3 style="margin-top:0">By the numbers</h3><p>What the app ships today.</p></div>
+      <div class="stats">
+        <div class="stat"><b>12</b><span>brushes</span></div>
+        <div class="stat"><b>12</b><span>blend modes</span></div>
+        <div class="stat"><b>48</b><span>pixel colors</span></div>
+        <div class="stat"><b>15</b><span>poses</span></div>
+        <div class="stat"><b>5</b><span>sports</span></div>
+        <div class="stat"><b>2</b><span>systems</span></div>
+        <div class="stat"><b>7</b><span>languages</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section id="editores"><div class="wrap">
+  <p class="eyebrow rv">Editors</p>
+  <h2 class="rv">Make your pet <span class="grad">without leaving the app</span>.</h2>
+  <p class="lede rv">Built-in editors, the same on Linux and Windows. Draw, animate, import, export and save each pose with one click.</p>
+  <div class="edgrid">
+    <article class="card edcard rv" data-tilt>
+      <img class="shot" loading="lazy" src="assets/editor_pixel_windows.webp" alt="AnimaLinux pixel editor">
+      <h3>✏️ Pixel editor <small>Aseprite-style</small></h3>
+      <ul>
+        <li><b>15 tools:</b> marquee, lasso, magic wand, move, pencil, eraser, eyedropper, hand, zoom, bucket, gradient, line, rectangle, ellipse and freehand contour.</li>
+        <li><b>Layers</b> (duplicate, merge, reorder, opacity, lock) and a frame <b>timeline</b>.</li>
+        <li>Onion skin, symmetry, tiled mode, grid, pixel-perfect and inks.</li>
+        <li>Editable 48-color palette, flip, rotate, scale, canvas size and automatic outline.</li>
+        <li><b>Opens and saves <code>.aseprite</code></b> files directly (layers, frames and durations) and exports <b>stickers</b>.</li>
+      </ul>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:80ms">
+      <img class="shot" loading="lazy" src="assets/editor_animacion_windows.webp" alt="AnimaLinux animation editor">
+      <h3>🖌 Animation editor <small>Toon Boom Harmony-style</small></h3>
+      <ul>
+        <li><b>17 tools:</b> brush, pencil, eraser, smudge, bucket with gap closing, gradient, line, rectangle, ellipse, polyline, lasso, editable contour, camera…</li>
+        <li><b>12 brushes:</b> soft round, airbrush, chalk, watercolor, marker, crayon, sponge, ink pen and more.</li>
+        <li><b>Raster and vector</b> layers with 12 blend modes, exposure sheet and playback range.</li>
+        <li>Onion skin, light table and a <b>camera</b> with keyframes.</li>
+        <li>Reference audio (with <code>mpv</code>), GIF or MP4 export (with <code>ffmpeg</code>) and <code>.alproj</code> projects.</li>
+      </ul>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:160ms">
+      <div class="ico big">🎞</div>
+      <h3>Frame-by-frame editor</h3>
+      <ul>
+        <li>Canvas with onion skin (you see the previous frame faintly).</li>
+        <li>Timeline: add, duplicate, delete and move frames.</li>
+        <li>Pose each frame: move, rotate, scale and flip.</li>
+        <li>Checks before saving as a pose, with guided tips for the poses you are missing.</li>
+      </ul>
+    </article>
+  </div>
+  <p class="note rv">Real screenshots of AnimaLinux on Windows 10, with what the automated test draws.</p>
+</div></section>
+
+<section id="compania"><div class="wrap">
+  <p class="eyebrow rv">Company</p>
+  <h2 class="rv">A pet that <span class="grad">lives with you</span>.</h2>
+  <p class="lede rv">It reacts to what happens on your PC, plays with you and with the others, and helps you study or work.</p>
+  <div class="mkgrid" style="margin-top:34px">
+    <div class="card rv"><b>⌨ Keeps you company while you type</b><span>They stop, look at you and nod with each key; type fast and they dance. Only <i>that</i> you typed is detected, never <i>what</i>.</span></div>
+    <div class="card rv" style="--d:60ms"><b>🎵 Dances to your music</b><span>Spotify, mpv, the browser… when something plays, it dances.</span></div>
+    <div class="card rv" style="--d:120ms"><b>🥵 Gets tired when the CPU is maxed out</b><span>Walks slowly, pants and won't jump.</span></div>
+    <div class="card rv"><b>❗ Jumps at notifications</b><span>A little hop and a «!» every time one arrives.</span></div>
+    <div class="card rv" style="--d:60ms"><b>🔋 Worries about low battery</b><span>And asks you to plug it in.</span></div>
+    <div class="card rv" style="--d:120ms"><b>🌙 Sleeps at night</b><span>Following the real time, and the others curl up next to it.</span></div>
+    <div class="card rv"><b>🖱 Plays with the cursor</b><span>Leave it still and it comes to look; move it fast and it chases it like a cat with a laser.</span></div>
+    <div class="card rv" style="--d:60ms"><b><img src="assets/toy_ball.png" alt="" style="width:22px;vertical-align:-5px;image-rendering:pixelated"> Ball and yarn</b><span>Throw them with the mouse and the pets run to kick them.</span></div>
+    <div class="card rv" style="--d:120ms"><b>🍅 Pomodoro and reminders</b><span>A pet holds a little sign with the time; «drink water» and «stand up» whenever you choose.</span></div>
+  </div>
+</div></section>
+
+<section id="deportes"><div class="wrap">
+  <p class="eyebrow rv">Sports</p>
+  <h2 class="rv">Your pets <span class="grad">against you</span>.</h2>
+  <p class="lede rv">Football, volleyball, basketball, ping-pong and tennis. Pick teams (up to 4 rivals and a pet on your side), difficulty, and whether you play on time or to 10 points. You play with the mouse, across your whole desktop.</p>
+  <div class="edgrid">
+    <article class="card edcard rv" data-tilt>
+      <img class="shot" loading="lazy" src="assets/deporte_futbol.webp" alt="AnimaLinux football match on KDE Plasma">
+      <h3><img src="assets/toy_soccer.png" alt="" style="width:26px;vertical-align:-6px;image-rendering:pixelated"> Football</h3>
+      <ul><li>The mouse doesn't grab the ball: <b>it pushes it</b>. The faster, the harder.</li><li>With 2 or more rivals, one keeps goal and the others attack and defend.</li></ul>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:80ms">
+      <img class="shot" loading="lazy" src="assets/deporte_voley.webp" alt="AnimaLinux volleyball match on KDE Plasma">
+      <h3><img src="assets/toy_volley.png" alt="" style="width:26px;vertical-align:-6px;image-rendering:pixelated"> Volleyball</h3>
+      <ul><li>Wallyball-style: walls bounce and you only score when the ball hits the floor.</li><li>Your helper pet receives, sets and spikes.</li></ul>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:160ms">
+      <img class="shot" loading="lazy" src="assets/deporte_basquet.webp" alt="AnimaLinux basketball match on KDE Plasma">
+      <h3><img src="assets/toy_basket.png" alt="" style="width:26px;vertical-align:-6px;image-rendering:pixelated"> Basketball</h3>
+      <ul><li>Hold the ball up to 3 seconds and throw it with a flick.</li><li>2 and 3 point shots and a 24-second shot clock.</li></ul>
+    </article>
+  </div>
+  <p class="note rv">Real screenshots on Fedora 44 KDE Plasma (Wayland). Ping-pong and tennis follow ITTF and ITF rules; the mouse wheel tilts the paddle.</p>
+</div></section>
+
+<section id="instalar"><div class="wrap">
+  <p class="eyebrow rv">Install</p>
+  <h2 class="rv">Ready in <span class="grad">a minute</span>.</h2>
+  <p class="lede rv" id="inst-lede">Pick your system. <span id="os-hint"></span></p>
+  <div class="dlrow rv">
+    <a class="dl card" id="dl-card-win" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.5.1/AnimaWin-Setup-0.8.5.1.exe">
+      <img class="dli-img" src="assets/animawin.png" alt="AnimaWin logo"><div><b>AnimaWin · Windows 10 / 11</b><small>.exe installer · 161 MB · everything included · updates itself</small></div><span class="go">⬇ Download</span>
+    </a>
+    <a class="dl card" id="dl-card-linux" href="#instalar" data-tab-go="arch">
+      <img class="dli-img" src="assets/logo.png" alt="AnimaLinux logo"><div><b>AnimaLinux · Linux</b><small>AUR, pip or per-distro install</small></div><span class="go">See instructions ↓</span>
+    </a>
+  </div>
+  <p class="note rv">SHA-256 of the Windows installer: <code>c85230f65c6aaa459a85e264b79733731fce7fde1476207a406d855f0ca1eaf4</code></p>
+  <div class="tabs rv">
+    <button class="tab" data-tab="windows">Windows 10 / 11</button>
+    <button class="tab on" data-tab="arch">Arch / Manjaro</button>
+    <button class="tab" data-tab="debian">Debian / Ubuntu / Mint</button>
+    <button class="tab" data-tab="fedora">Fedora / openSUSE</button>
+  </div>
+  <div class="term rv">
+    <div class="th"><i></i><i></i><i></i><span id="term-label">bash</span></div>
+    <div class="panel" id="tab-windows"><div class="winbox">
+      <h3><img class="h3-logo" src="assets/animawin.png" alt=""> AnimaWin for Windows <small>(beta)</small></h3>
+      <p>AnimaWin is AnimaLinux for Windows: the same editors and the same living pets. A single <code>.exe</code> with everything included (no Python or GTK to install) that installs for your user, without admin rights.</p>
+      <a class="btn primary" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.5.1/AnimaWin-Setup-0.8.5.1.exe" id="dl-win">⬇ Download AnimaWin for Windows <small>(v0.8.5.1 · ~161 MB)</small></a>
+      <ol>
+        <li>Download and run <code>AnimaWin-Setup-0.8.5.1.exe</code>.</li>
+        <li>If Windows shows «SmartScreen», click <b>More info → Run anyway</b> (the installer is not signed yet).</li>
+        <li>The main window opens; the pet stays on the desktop and the icon in the tray.</li>
+        <li><b>It updates itself:</b> it checks for new versions when it opens, verifies the installer's SHA-256 and reinstalls with one click.</li>
+      </ol>
+    </div></div>
+    <div class="panel on" id="tab-arch"><pre><button class="copy">Copy</button><span class="c"># Recommended: AUR</span>
+<span class="p">$</span> paru -S animalinux
+<span class="c"># or build it yourself</span>
+<span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git &amp;&amp; cd AnimalinuxApp
+<span class="p">$</span> makepkg -si</pre></div>
+    <div class="panel" id="tab-debian"><pre><button class="copy">Copy</button><span class="p">$</span> sudo apt install git python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy \
+                  gir1.2-ayatanaappindicator3-0.1 gir1.2-wnck-3.0 gir1.2-gtk4layershell-1.0
+
+<span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git
+<span class="p">$</span> cd AnimalinuxApp
+<span class="p">$</span> pip install --user --break-system-packages .
+<span class="p">$</span> animalinux --show</pre></div>
+    <div class="panel" id="tab-fedora"><pre><button class="copy">Copy</button><span class="c"># Fedora</span>
+<span class="p">$</span> sudo dnf install git python3 python3-pip python3-gobject gtk4 python3-pillow python3-numpy \
+                  libappindicator-gtk3 libwnck3 gtk4-layer-shell
+
+<span class="c"># openSUSE</span>
+<span class="p">$</span> sudo zypper install git python3 python3-pip python3-gobject gtk4 python3-Pillow python3-numpy libwnck3
+
+<span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git
+<span class="p">$</span> cd AnimalinuxApp
+<span class="p">$</span> pip install --user --break-system-packages .
+<span class="p">$</span> animalinux --show</pre></div>
+  </div>
+  <p class="note rv"><code>gtk4-layer-shell</code> is needed on Hyprland, Sway and KDE Plasma (Wayland). On GNOME, Cinnamon, MATE and Xfce the app uses its own X11 backend; <code>libwnck</code> is optional. Or use <code>install.sh</code>, which detects it for you.</p>
+</div></section>
+
+<section id="apoyo"><div class="wrap">
+  <div class="cta-box rv">
+    <h2>Like <span class="grad">AnimaLinux</span>?</h2>
+    <p>It's free and made in Bolivia. Help fund what comes next, or just leave a ⭐ on GitHub.</p>
+    <a class="btn primary" href="https://github.com/sponsors/Sergi122">💜 Support the project</a>
+  </div>
+  <div class="split">
+    <div class="card rv"><h3 style="margin:0">🐞 Found a problem?</h3><p>Tell us what happened and which system you were on (distro and desktop, or Windows version).</p><a class="btn" href="https://github.com/Sergi122/AnimalinuxApp/issues/new">Report a bug</a></div>
+    <div class="card rv" style="--d:100ms"><h3 style="margin:0">🌐 Community</h3><p>Download other people's pets and share yours as <code>.alpack</code> packs. What's new in each version is on the <a href="https://github.com/Sergi122/AnimalinuxApp/releases">releases page</a>.</p><a class="btn" href="https://animalinux-community.web.app">Explore the gallery</a></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>AnimaLinux · MIT License · Linux and Windows</span>
+  <span><a href="https://github.com/Sergi122/AnimalinuxApp">github.com/Sergi122/AnimalinuxApp</a></span>
+  <span><a href="https://discord.gg/wshjY2WChB">Discord</a></span>
+  <span><a href="https://github.com/sponsors/Sergi122">Donate</a></span>
+</div></footer>
+
+<div id="buddy" aria-hidden="true"><img src="assets/ejemplo_vida_default.png" alt=""></div>
+<script src="assets/site.js"></script>
+<script src="assets/scroll.js"></script>
+<script src="assets/motion.js" defer></script>
+</body>
+</html>

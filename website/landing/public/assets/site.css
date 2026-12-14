@@ -289,3 +289,12 @@ body::after{content:"";position:fixed;inset:0;z-index:70;pointer-events:none;opa
 
 .dli-img{width:52px;height:52px;border-radius:14px;flex:none;box-shadow:0 8px 24px -10px rgba(166,128,255,.6)}
 .h3-logo{width:30px;height:30px;border-radius:8px;vertical-align:-8px;margin-right:6px}
+
+/* video de la portada (14-dic): misma ventana que la demo, en 16:9 */
+.desk.demo{aspect-ratio:auto;align-self:center}
+.desk.demo video{display:block;width:100%;height:auto;border-top:1px solid var(--line)}
+
+/* selector de idioma (14-dic) */
+.nav a.l.lang{padding:6px 10px;font-weight:600;font-size:.8rem;letter-spacing:.04em;border:1px solid var(--line)}
+.nav a.l.hide2{display:none}  /* Discord y Donar siguen en la portada y el pie */
+.nav{width:min(980px,100% - 24px)}

@@ -8,8 +8,11 @@
 <meta name="description" content="Mascotas animadas para tu escritorio en Linux (Hyprland, GNOME, KDE, Xfce, Cinnamon, MATE) y Windows 10/11. Editores de píxeles y animación, packs compartibles, modo Vida con física.">
 <meta property="og:title" content="AnimaLinux y AnimaWin — mascotas animadas para tu escritorio">
 <meta property="og:description" content="Para Linux y Windows: editores de píxeles y animación, packs .alpack y un modo Vida con física real.">
-<meta property="og:image" content="assets/logo.png">
+<meta property="og:image" content="https://animalinux.web.app/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/logo.png">
+<link rel="alternate" hreflang="es" href="https://animalinux.web.app/">
+<link rel="alternate" hreflang="en" href="https://animalinux.web.app/en">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
@@ -28,8 +31,9 @@
   <a class="l hide" href="#instalar">Instalar</a>
   <a class="l hide" href="#cambios">Cambios</a>
   <a class="l hide" href="https://github.com/Sergi122/AnimalinuxApp">GitHub</a>
-  <a class="l hide" href="https://discord.gg/wshjY2WChB">Discord</a>
-  <a class="l hide" href="/donaciones">Donar</a>
+  <a class="l hide hide2" href="https://discord.gg/wshjY2WChB">Discord</a>
+  <a class="l hide hide2" href="/donaciones">Donar</a>
+  <a class="l lang" href="/en" hreflang="en" lang="en" title="English">EN</a>
   <a class="btn primary sm cta" href="https://animalinux-community.web.app">Comunidad</a>
 </header>
 
@@ -47,13 +51,13 @@
         <a class="btn" href="https://discord.gg/wshjY2WChB">💬 Discord</a>
       </div>
     </div>
-    <div class="desk" data-parallax="0.06" aria-label="Demostración: mascota caminando por el escritorio">
+    <div class="desk demo" data-parallax="0.06">
       <div class="bar"><span></span><span></span><span></span></div>
-      <div class="win"><em>$</em> animalinux --show<br><u>✓</u> overlay listo · 15 poses<br><u>✓</u> física activada<br><em>›</em> suena música: ¡a bailar! 🎵</div>
-      <div class="win win2"><em>idle</em> · <em>walk</em> · <em>greet</em><br><em>kiss</em> · <em>jump</em> · <em>angry</em></div>
-      <div class="floor"></div>
-      <div class="pet" title="¡Haz clic!"><img src="assets/ejemplo_vida_default.png" alt="Mascota de ejemplo"></div>
-      <span class="hint">haz clic en la mascota</span>
+      <video autoplay muted loop playsinline preload="auto" poster="assets/demo_poster.webp" width="960" height="540"
+             aria-label="Un panda camina, saluda y patea una pelota; después tres mascotas asienten y bailan mientras escribes en una terminal">
+        <source src="assets/demo.webm" type="video/webm">
+        <source src="assets/demo.mp4" type="video/mp4">
+      </video>
     </div>
   </div>
 </section>
@@ -80,13 +84,13 @@
     <div class="card b6 rv">
       <div><h3 style="margin-top:0">En números</h3><p>Lo que trae la app hoy.</p></div>
       <div class="stats">
-        <div class="stat"><b data-count="12">0</b><span>pinceles</span></div>
-        <div class="stat"><b data-count="10">0</b><span>blend modes</span></div>
-        <div class="stat"><b data-count="48">0</b><span>colores de píxel</span></div>
-        <div class="stat"><b data-count="15">0</b><span>poses</span></div>
-        <div class="stat"><b data-count="5">0</b><span>deportes</span></div>
-        <div class="stat"><b data-count="2">0</b><span>sistemas</span></div>
-        <div class="stat"><b data-count="7">0</b><span>idiomas</span></div>
+        <div class="stat"><b>12</b><span>pinceles</span></div>
+        <div class="stat"><b>12</b><span>modos de mezcla</span></div>
+        <div class="stat"><b>48</b><span>colores de píxel</span></div>
+        <div class="stat"><b>15</b><span>poses</span></div>
+        <div class="stat"><b>5</b><span>deportes</span></div>
+        <div class="stat"><b>2</b><span>sistemas</span></div>
+        <div class="stat"><b>7</b><span>idiomas</span></div>
       </div>
     </div>
   </div>
@@ -115,7 +119,7 @@
       <ul>
         <li><b>17 herramientas:</b> pincel, lápiz, borrador, difuminar, bote con cierre de huecos, degradado, línea, rectángulo, elipse, polilínea, lazo, contorno editable, cámara…</li>
         <li><b>12 pinceles:</b> redondo suave, aerógrafo, tiza, acuarela, marcador, crayón, esponja, tinta de pluma y más.</li>
-        <li>Capas <b>raster y vectoriales</b> con 10 modos de mezcla, hoja de exposición y rango de reproducción.</li>
+        <li>Capas <b>raster y vectoriales</b> con 12 modos de mezcla, hoja de exposición y rango de reproducción.</li>
         <li>Papel cebolla, mesa de luz y <b>cámara</b> con fotogramas clave.</li>
         <li>Audio de referencia (con <code>mpv</code>), exporta GIF o MP4 (con <code>ffmpeg</code>) y guarda proyectos <code>.alproj</code>.</li>
       </ul>
@@ -135,7 +139,7 @@
 
   <h3 class="rv mk">Todo lo que puedes crear</h3>
   <div class="mkgrid">
-    <div class="card rv"><b>🧬 Mascotas con vida</b><span>Con 8 poses (idle, walk, greet, kiss, jump, angry, grab, fall) que caminan, saltan y reaccionan al cursor.</span></div>
+    <div class="card rv"><b>🧬 Mascotas con vida</b><span>Hasta 15 poses (idle, walk, greet, kiss, jump, angry, grab, fall, sleep, dance…) que caminan, saltan y reaccionan al cursor y al teclado.</span></div>
     <div class="card rv" style="--d:60ms"><b>🖼 GIFs animados en el escritorio</b><span>Cualquier GIF, WebP o APNG flotando en bucle, sin física.</span></div>
     <div class="card rv" style="--d:120ms"><b>🎬 Animaciones con audio</b><span>Escenas con cámara, capas y sonido, exportadas a GIF o MP4.</span></div>
     <div class="card rv"><b>📥 Importar</b><span>GIF, WebP, APNG, PNG, vídeo, spritesheets, carpetas de fotogramas y packs <code>.alpack</code>. Recorte de fondo por croma o sin recorte (con IA solo en Linux).</span></div>
@@ -276,7 +280,7 @@
 <span class="c"># o compilando tú mismo</span>
 <span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git &amp;&amp; cd AnimalinuxApp
 <span class="p">$</span> makepkg -si</pre></div>
-    <div class="panel" id="tab-debian"><pre><button class="copy">Copiar</button><span class="p">$</span> sudo apt install git python3 python3-gi gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy \
+    <div class="panel" id="tab-debian"><pre><button class="copy">Copiar</button><span class="p">$</span> sudo apt install git python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy \
                   gir1.2-ayatanaappindicator3-0.1 gir1.2-wnck-3.0 gir1.2-gtk4layershell-1.0
 
 <span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git
@@ -754,6 +758,7 @@
   <span>AnimaLinux · MIT License · Linux y Windows</span>
   <span><a href="https://github.com/Sergi122/AnimalinuxApp">github.com/Sergi122/AnimalinuxApp</a></span>
   <span><a href="https://discord.gg/wshjY2WChB">Discord</a></span>
+  <span><a href="/donaciones">Donar</a></span>
 </div></footer>
 
 <div id="buddy" aria-hidden="true"><img src="assets/ejemplo_vida_default.png" alt=""></div>

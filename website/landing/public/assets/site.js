@@ -80,6 +80,10 @@
   }), { threshold: .6 });
   $$('[data-count]').forEach(el => cio.observe(el));
 
+  // video de la portada: con «reducir movimiento» queda quieto y con controles
+  const demo = $('.desk.demo video');
+  if (demo && reduce) { demo.removeAttribute('autoplay'); demo.pause(); demo.controls = true; }
+
   // mascota del hero: salta al hacer clic
   const pet = $('.desk .pet');
   if (pet) pet.addEventListener('click', () => {
@@ -104,18 +108,24 @@
   if (cl) cl.addEventListener('click', () => selectTab(cl.dataset.tabGo || 'arch'));
   if (isWin && cw) cw.classList.add('rec');
   if (isLinux && cl) cl.classList.add('rec');
+  const EN = document.documentElement.lang === 'en';
+  const T = EN
+    ? { win: '⬇ Download for Windows', winHint: 'You are on Windows: we recommend the installer.',
+        lin: 'Install on Linux ↓', linHint: 'You are on Linux: pick your distribution.', copied: 'Copied!' }
+    : { win: '⬇ Descargar para Windows', winHint: 'Detectamos Windows: te recomendamos el instalador.',
+        lin: 'Instalar en Linux ↓', linHint: 'Detectamos Linux: elige tu distribución.', copied: '¡Copiado!' };
   if (isWin) {
     selectTab('windows');
-    if (dl) { dl.textContent = '⬇ Descargar para Windows'; dl.href = dl.dataset.win; }
-    if (hint) hint.textContent = 'Detectamos Windows: te recomendamos el instalador.';
+    if (dl) { dl.textContent = T.win; dl.href = dl.dataset.win; }
+    if (hint) hint.textContent = T.winHint;
   } else if (isLinux) {
-    if (dl) dl.textContent = 'Instalar en Linux ↓';
-    if (hint) hint.textContent = 'Detectamos Linux: elige tu distribución.';
+    if (dl) dl.textContent = T.lin;
+    if (hint) hint.textContent = T.linHint;
   }
   $$('.copy').forEach(b => b.addEventListener('click', () => {
-    const txt = b.parentElement.innerText.replace(/^Copiar\s*/, '').trim();
+    const txt = b.parentElement.innerText.replace(/^(Copiar|Copy)\s*/, '').trim();
     navigator.clipboard.writeText(txt).then(() => {
-      const o = b.textContent; b.textContent = '¡Copiado!';
+      const o = b.textContent; b.textContent = T.copied;
       setTimeout(() => (b.textContent = o), 1500);
     });
   }));
