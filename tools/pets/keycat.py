@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 from animalinux.core import counter as _c  # noqa: E402
 
 W, H = 380, 230
-UP = 2
+UP = 1
 
 OUT = (34, 28, 38, 255)
 FUR = (250, 164, 76, 255)
