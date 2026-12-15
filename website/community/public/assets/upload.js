@@ -8,7 +8,9 @@ let selectedKind   = "alpack";   // "alpack" | "gif" | "mp4"
 const PNG_MAGIC   = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 const MAX_UNZIP_MB = 200;          // máximo descomprimido
 const MAX_FRAMES   = 500;          // máximo frames totales en el pack
-const SAFE_PATH_RE = /^poses\/[a-zA-Z0-9_-]{1,32}\/frame_\d{4}\.png$/;
+const MAX_KEYS     = 160 * 2;      // keys/ + keylit/ de una mascota «Contador» (0.8.7)
+// poses/<pose>/frame_NNNN.png  ·  keys/<Tecla>.png y keylit/<Tecla>.png (Contador)
+const SAFE_PATH_RE = /^(poses\/[a-zA-Z0-9_-]{1,32}\/frame_\d{4}|(keys|keylit)\/[A-Za-z][A-Za-z0-9]{0,23})\.png$/;
 
 function isPng(buffer) {
   const bytes = new Uint8Array(buffer.slice(0, 8));
@@ -41,7 +43,7 @@ async function readAlpack(file) {
       throw new Error(`El pack descomprimido supera ${MAX_UNZIP_MB} MB. Rechazado.`);
     }
     frameCount++;
-    if (frameCount > MAX_FRAMES) {
+    if (frameCount > MAX_FRAMES + MAX_KEYS) {
       throw new Error(`El pack tiene demasiados frames (máx ${MAX_FRAMES}).`);
     }
   }

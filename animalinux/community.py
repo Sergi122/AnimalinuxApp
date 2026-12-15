@@ -65,7 +65,9 @@ def build_payload(library, anim_id, export_pack, export_gif):
     anim = library.animations.get(anim_id)
     if not anim:
         raise UploadError("no existe")
-    life = anim.get("mode") == "life" or len(anim.get("poses", ["default"])) > 1
+    # Vida y Contador (0.8.7) van como .alpack: un Contador con solo «default»
+    # más keys/ (importado de BongoCat) perdería sus teclas si saliera como GIF.
+    life = anim.get("mode") in ("life", "counter") or len(anim.get("poses", ["default"])) > 1
     with tempfile.TemporaryDirectory() as tmp:
         if life:
             out = Path(export_pack(anim_id, Path(tmp) / "m.alpack"))
