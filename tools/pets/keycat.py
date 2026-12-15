@@ -2,18 +2,15 @@
 Mascota «Contador con teclado» de ejemplo: «Gato tecleador» (el ejemplo
 completo: teclado + mouse + tableta de dibujo).
 
-Armada como los modelos de BongoCat (ayangweb/BongoCat): el gato asoma detrás
-de la mesa; una pata en el teclado (un dibujo por tecla, la tecla en celeste),
-la otra siempre en lo suyo. En el panel se elige qué usa la otra mano:
+Con la misma vista que los modelos de BongoCat (ayangweb/BongoCat): la mesa
+se ve en diagonal (su borde baja hacia la derecha), el gato asoma detrás, y
+el teclado y la alfombrilla están girados con la mesa; el teclado, de cara al
+gato (las letras las lee él). Una pata teclea (un dibujo por tecla, la tecla
+en celeste); la otra está siempre en lo suyo. En el panel se elige:
 
-  · «Teclado y mouse»: la pata sobre el mouse, en su alfombrilla; se mueve con
-    tu mouse y aprieta el botón que aprietas (izquierdo / derecho).
-  · «Teclado y tableta de dibujo»: la pata con una pluma; lo que mueves con el
-    mouse lo dibuja en la tableta, y al hacer clic se enciende su botón.
-
-Pixel art a 380×230 para que el teclado (60 %, 5 filas) tenga teclas grandes
-con su letra bien legible, como en BongoCat: de cara al gato, que es quien
-teclea (para ti, del revés).
+  · «Teclado y mouse»: la pata sobre el mouse, en su alfombrilla.
+  · «Teclado y tableta de dibujo»: la pata con una pluma; lo que mueves con
+    el mouse lo dibuja en la tableta, y al hacer clic se enciende su botón.
 
     default   gato + mesa + teclado (8 cuadros: respira, parpadea, oreja)
     paw       capa: la pata del teclado en reposo, levantada
@@ -40,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from animalinux.core import counter as _c  # noqa: E402
 
-W, H = 380, 230
+W, H = 440, 262
 UP = 1
 
 OUT = (34, 28, 38, 255)
@@ -57,13 +54,11 @@ SHINE = (255, 255, 255, 255)
 BLUSH = (250, 150, 150, 255)
 CLEAR = (0, 0, 0, 0)
 
-TABLE = (252, 248, 240, 255)
-TABLE_S = (238, 230, 218, 255)
-TABLE_F = (214, 202, 186, 255)
-TABLE_F2 = (188, 174, 158, 255)
+TABLE = (252, 249, 243, 255)
+TABLE_S = (238, 232, 222, 255)
 
-BOARD = (206, 210, 220, 255)
-BOARD_F = (160, 164, 178, 255)
+BOARD = (208, 212, 222, 255)
+BOARD_F = (164, 168, 182, 255)
 CAP = (255, 255, 255, 255)
 CAP_SIDE = (196, 200, 212, 255)
 LEG = (30, 30, 36, 255)
@@ -71,7 +66,8 @@ LIT = (96, 228, 242, 255)
 LIT_SIDE = (54, 178, 200, 255)
 
 PAD = (178, 182, 190, 255)
-PAD_L = (206, 210, 216, 255)
+PAD_L = (210, 214, 220, 255)
+PAD_D = (150, 154, 162, 255)
 MOUSE = (255, 255, 255, 255)
 MOUSE_D = (206, 210, 220, 255)
 
@@ -82,29 +78,42 @@ PEN = (50, 52, 68, 255)
 PEN_L = (120, 126, 156, 255)
 PEN_TIP = (120, 240, 255, 255)
 
-EDGE = 118                                  # borde de la mesa: el gato queda detrás
-TABLE_BOX = (4, EDGE, W - 4, 208)
+# ── la vista en diagonal (como BongoCat) ──────────────────────────────────
+# u: a lo largo de la mesa; v: hacia nosotros. El borde de la mesa es v = 0.
+EDGE_Y0, SLOPE = 104, 0.18          # el borde baja hacia la derecha
+DEPTH = (-0.75, 1.0)                # «hacia nosotros» va un poco a la izquierda
 
-PAD_Q = [(38, 128), (160, 128), (165, 200), (32, 200)]
-TAB_Q = [(26, 126), (170, 126), (175, 204), (20, 204)]
-AREA_Q = [(35, 134), (140, 134), (143, 196), (31, 196)]
-BTN = {1: (149, 140, 163, 156), 3: (151, 164, 165, 180)}
 
-# teclado de cara al gato: arriba en la imagen = su lado. Esquinas EN SU
-# ORDEN (arriba-izq. del teclado = Esc visto por el gato) → abajo a la derecha
-KB_TOP = (190, 368, 125)
-KB_BOT = (184, 374, 198)
-QUAD = [(KB_BOT[1], KB_BOT[2]), (KB_BOT[0], KB_BOT[2]), (KB_TOP[0], KB_TOP[2]), (KB_TOP[1], KB_TOP[2])]
+def P(u, v):
+    return (u + DEPTH[0] * v, EDGE_Y0 + SLOPE * u + DEPTH[1] * v)
+
+
+def edge_y(x):
+    return EDGE_Y0 + SLOPE * x
+
+
+def rect(u0, v0, u1, v1):
+    return [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)]
+
+
+PAD_Q = rect(66, 10, 206, 70)
+TAB_Q = rect(56, 6, 214, 76)
+AREA_Q = rect(66, 14, 180, 68)                  # zona activa (donde dibuja)
+BTN_Q = {1: rect(188, 16, 204, 34), 3: rect(188, 42, 204, 60)}
+KB_Q = rect(232, 7, 442, 79)                    # el teclado (con su marco)
+KEYS_Q = rect(237, 11, 437, 75)                 # la zona de las teclas
+# las 4 esquinas EN SU ORDEN (arriba-izq. del teclado = Esc visto por el gato)
+QUAD = [KEYS_Q[2], KEYS_Q[3], KEYS_Q[0], KEYS_Q[1]]
 LAYOUT = "60"
-CELLS = _c.key_cells(QUAD, LAYOUT)
+ROT = math.degrees(math.atan2(-(QUAD[1][1] - QUAD[0][1]), QUAD[1][0] - QUAD[0][0]))
 
-HAND = (102, 150)                           # la mano en reposo (mouse y pluma)
-MOUSE_AT = (100, 160)
+HAND = P(138, 34)                               # la mano en reposo (mouse y pluma)
+MOUSE_AT = (HAND[0] - 1, HAND[1] + 9)
 PEN_REST = _c._lerp_quad(AREA_Q, 0.5, 0.5)
-SHOULDER = (158, 112)
-PAW_REST = (290, 92)
+SHOULDER = (146, 124)
+PAW_REST = (322, 120)
 
-FONT = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 10)
+FONT = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 9)
 SMALL = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf", 7)
 
 LABELS = {**{c: ch for c, ch in zip(range(16, 26), "QWERTYUIOP")},
@@ -117,17 +126,38 @@ WORDS = {14: "Back", 15: "Tab", 58: "Caps", 28: "Enter", 42: "Shift", 54: "Shift
          126: "Win"}
 
 
+def key_polys():
+    """{código: 4 esquinas} — cada tecla girada con el teclado."""
+    rows = _c.LAYOUTS[LAYOUT]
+    width = max(sum(w for _k, w in r) for r in rows)
+    out = {}
+    for ri, row in enumerate(rows):
+        u = 0.0
+        t0, t1 = ri / len(rows), (ri + 1) / len(rows)
+        for code, w in row:
+            if code is not None:
+                s0, s1 = u / width, (u + w) / width
+                out[code] = [_c._lerp_quad(QUAD, s, t) for s, t in
+                             ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
+            u += w
+    return out
+
+
+KEYS = key_polys()
+
+
 # ─────────────────────────── utilidades ────────────────────────────────────
 def new():
     return Image.new("RGBA", (W, H), CLEAR)
 
 
 def outline(im, col=OUT):
-    """Contorno de 1 px por fuera de lo pintado (4 vecinos)."""
     a = im.getchannel("A").point(lambda v: 255 if v > 0 else 0)
     grow = a
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        grow = ImageChops.lighter(grow, ImageChops.offset(a, dx, dy))
+        sh = Image.new("L", (W, H), 0)
+        sh.paste(a, (dx, dy))                    # sin dar la vuelta por los bordes
+        grow = ImageChops.lighter(grow, sh)
     ring = ImageChops.subtract(grow, a)
     out = new()
     out.paste(Image.new("RGBA", (W, H), col), (0, 0), ring)
@@ -135,8 +165,8 @@ def outline(im, col=OUT):
     return out
 
 
-def poly(d, pts, col):
-    d.polygon([(round(x), round(y)) for x, y in pts], fill=col)
+def poly(d, pts, col, outline_col=None):
+    d.polygon([(round(x), round(y)) for x, y in pts], fill=col, outline=outline_col)
 
 
 def ell(d, cx, cy, rx, ry, col):
@@ -148,24 +178,42 @@ def hsv(h, s=0.6, v=1.0):
     return (int(r * 255), int(g * 255), int(b * 255), 255)
 
 
-def text_img(txt, font, col):
-    """Texto sin suavizar, girado 180° (de cara al gato)."""
+def shrink(q, k):
+    cx = sum(p[0] for p in q) / 4
+    cy = sum(p[1] for p in q) / 4
+    return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in q]
+
+
+def inset(q, d):
+    """El cuadrilátero, d píxeles hacia dentro (aprox.)."""
+    out = []
+    n = len(q)
+    cx = sum(p[0] for p in q) / n
+    cy = sum(p[1] for p in q) / n
+    for x, y in q:
+        vx, vy = cx - x, cy - y
+        ln = math.hypot(vx, vy) or 1
+        out.append((x + vx / ln * d * 1.4, y + vy / ln * d * 1.4))
+    return out
+
+
+def text_img(txt, font, col, angle):
+    """Texto sin suavizar, girado de cara al gato."""
     l, t, r, b = font.getbbox(txt)
     im = Image.new("RGBA", (r - l + 2, b - t + 2), CLEAR)
     d = ImageDraw.Draw(im)
     d.fontmode = "1"
     d.text((1 - l, 1 - t), txt, font=font, fill=col)
-    return im.rotate(180)
+    return im.rotate(angle, resample=Image.NEAREST, expand=True)
 
 
-def curve(p0, c, p1, n=36):
+def curve(p0, c, p1, n=40):
     return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
              (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1])
             for t in (k / n for k in range(n + 1))]
 
 
 def limb(points, width, end=None):
-    """Brazo gordito; si end, se afina desde width (hombro) hasta end (muñeca)."""
     im = new()
     d = ImageDraw.Draw(im)
     n = len(points) - 1
@@ -175,58 +223,71 @@ def limb(points, width, end=None):
     return im
 
 
+def below_edge(im, pad=1):
+    """Borra lo que queda por debajo del borde de la mesa (detrás de ella)."""
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).polygon([(0, EDGE_Y0 + pad), (W, edge_y(W) + pad), (W, H), (0, H)], fill=255)
+    im.paste(CLEAR, (0, 0), m)
+    return im
+
+
+def above_edge(im, off=0):
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).polygon([(0, 0), (W, 0), (W, edge_y(W) + off), (0, EDGE_Y0 + off)], fill=255)
+    im.paste(CLEAR, (0, 0), m)
+    return im
+
+
 # ─────────────────────────── el gato ───────────────────────────────────────
 def cat(i=0):
     breathe = 1 if i in (2, 3, 4) else 0
     blink = i == 6
     ear = 3 if i in (0, 1) else 0
-    top = 24 + breathe
-    cx = 226
+    cx, cy = 236, 118 + breathe                 # el gato, algo inclinado como la mesa
     im = new()
     d = ImageDraw.Draw(im)
-    poly(d, [(cx - 70, top + 34), (cx - 64 - ear, top - 14), (cx - 24, top + 8)], FUR)
-    poly(d, [(cx + 24, top + 8), (cx + 64, top - 14), (cx + 70, top + 34)], FUR)
-    ell(d, cx, top + 66, 86, 66, FUR)
-    d.rectangle([cx - 86, top + 66, cx + 86, EDGE + 2], fill=FUR)
+    poly(d, [(cx - 92, cy - 52), (cx - 80 - ear, cy - 110), (cx - 34, cy - 82)], FUR)
+    poly(d, [(cx + 30, cy - 78), (cx + 86, cy - 98), (cx + 96, cy - 40)], FUR)
+    ell(d, cx, cy, 118, 92, FUR)
+    d.rectangle([cx - 118, cy, cx + 118, H], fill=FUR)
+    im = below_edge(im, 3)
     im = outline(im)
     d = ImageDraw.Draw(im)
-    poly(d, [(cx - 61, top + 26), (cx - 58 - ear, top - 2), (cx - 33, top + 11)], EAR_IN)
-    poly(d, [(cx + 33, top + 11), (cx + 58, top - 2), (cx + 61, top + 26)], EAR_IN)
-    ell(d, cx - 24, top + 18, 32, 9, FUR_L)                         # luz de arriba
-    ell(d, cx - 40, top + 14, 6, 3, (255, 222, 170, 255))
-    for k in (-10, 0, 10):                                          # rayas de la frente
-        d.polygon([(cx + k - 2, top + 2), (cx + k + 2, top + 2), (cx + k, top + 15 - abs(k) // 3)],
+    poly(d, [(cx - 83, cy - 60), (cx - 76 - ear, cy - 98), (cx - 44, cy - 79)], EAR_IN)
+    poly(d, [(cx + 40, cy - 76), (cx + 80, cy - 88), (cx + 86, cy - 50)], EAR_IN)
+    ell(d, cx - 30, cy - 70, 44, 12, FUR_L)
+    ell(d, cx - 54, cy - 74, 8, 4, (255, 224, 172, 255))
+    for k in (-12, 0, 12):
+        d.polygon([(cx + k - 3, cy - 91), (cx + k + 3, cy - 91), (cx + k, cy - 74 - abs(k) // 3)],
                   fill=STRIPE)
-    for s in (-1, 1):                                               # rayas de los lados
+    for s in (-1, 1):
         for j in range(3):
-            y = top + 66 + j * 8
-            d.line([(cx + s * 85, y), (cx + s * 74, y + 2)], fill=STRIPE, width=2)
-    for y in range(top + 80, EDGE):                                 # sombra a los lados
-        for x in (cx - 85, cx - 84, cx + 83, cx + 84):
-            if im.getpixel((x, y)) == FUR:
-                d.point((x, y), fill=FUR_D)
-    ell(d, cx, top + 80, 26, 15, CREAM)                             # hocico claro
-    ey = top + 62
-    for ex in (cx - 34, cx + 34):
+            y = cy - 20 + j * 10
+            d.line([(cx + s * 116, y), (cx + s * 102, y + 3)], fill=STRIPE, width=2)
+    # la cara, un poco girada con la mesa
+    fx, fy = cx + 4, cy - 22
+    tilt = SLOPE * 0.6
+    ell(d, fx, fy + 20, 30, 16, CREAM)
+    for ex in (-40, 40):
+        x, y = fx + ex, fy + ex * tilt
         if blink:
-            d.line([(ex - 8, ey + 2), (ex - 4, ey + 5), (ex + 4, ey + 5), (ex + 8, ey + 2)],
-                   fill=EYE, width=2)
+            d.line([(x - 9, y + 2), (x - 4, y + 6), (x + 4, y + 6), (x + 9, y + 2)], fill=EYE, width=2)
         else:
-            ell(d, ex, ey, 7.5, 9, EYE)
-            ell(d, ex - 2.5, ey - 4, 2.6, 2.6, SHINE)
-            ell(d, ex + 3, ey + 4, 1.2, 1.2, SHINE)
-    ny = top + 74
-    poly(d, [(cx - 4, ny), (cx + 4, ny), (cx, ny + 4)], BEAN)
-    d.line([(cx, ny + 4), (cx, ny + 6)], fill=EYE)
-    for s in (-1, 1):                                               # boca «ω»
-        d.line([(cx, ny + 6), (cx + s * 2, ny + 8), (cx + s * 5, ny + 8), (cx + s * 8, ny + 5)],
-               fill=EYE, width=1)
-    for bx in (cx - 54, cx + 54):
-        ell(d, bx, ey + 12, 8, 4, BLUSH)
+            ell(d, x, y, 9, 10.5, EYE)
+            ell(d, x - 3, y - 4.5, 3, 3, SHINE)
+            ell(d, x + 3.5, y + 4.5, 1.4, 1.4, SHINE)
+    ny = fy + 14
+    poly(d, [(fx - 5, ny), (fx + 5, ny), (fx, ny + 5)], BEAN)
+    d.line([(fx, ny + 5), (fx, ny + 7)], fill=EYE)
+    for s in (-1, 1):
+        d.line([(fx, ny + 7), (fx + s * 3, ny + 10), (fx + s * 6, ny + 10), (fx + s * 9, ny + 6)],
+               fill=EYE, width=2)
+    for bx in (-64, 64):
+        ell(d, fx + bx, fy + 14 + bx * tilt, 10, 5, BLUSH)
     for s in (-1, 1):
         for k in (-1, 1):
-            x0 = cx + s * 30
-            d.line([(x0, ny + 6 + k * 3), (x0 + s * 16, ny + 4 + k * 6)], fill=CREAM_D)
+            x0 = fx + s * 34
+            d.line([(x0, ny + 8 + k * 3), (x0 + s * 18, ny + 6 + k * 7)], fill=CREAM_D)
     return im
 
 
@@ -234,58 +295,56 @@ def cat(i=0):
 def table():
     im = new()
     d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = TABLE_BOX
-    d.rounded_rectangle([x0, y0, x1, y1 + 10], 8, fill=TABLE_F)
-    d.rectangle([x0 + 3, y1 + 6, x1 - 3, y1 + 10], fill=TABLE_F2)
-    d.rounded_rectangle([x0, y0, x1, y1], 8, fill=TABLE)
-    for y in range(y1 - 12, y1 + 1):
-        d.line([(x0 + 3, y), (x1 - 3, y)], fill=TABLE_S)
-    d.line([(x0 + 8, y0 + 2), (x1 - 8, y0 + 2)], fill=SHINE)
-    im = outline(im)
-    ImageDraw.Draw(im).line([(x0, y0), (x1, y0)], fill=OUT)
+    top = [(0, EDGE_Y0), (W, edge_y(W)), (W, H), (0, H)]
+    poly(d, top, TABLE)
+    for k in range(1, 10):                                          # luz junto al borde
+        d.line([(0, EDGE_Y0 + 1 + k), (W, edge_y(W) + 1 + k)], fill=TABLE if k > 3 else SHINE)
+    d.line([(0, EDGE_Y0 - 1), (W, edge_y(W) - 1)], fill=OUT, width=3)
+    for y in range(H - 18, H):
+        d.line([(0, y), (W, y)], fill=TABLE_S)
     return im
 
 
-def cap(im, code, box, lit=False):
+def shadow(im, q, dx=4, dy=5):
+    sh = new()
+    poly(ImageDraw.Draw(sh), [(x + dx, y + dy) for x, y in q], (120, 100, 80, 55))
+    im.alpha_composite(sh)
+
+
+def cap(im, code, lit=False):
+    q = KEYS[code]
     d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = (round(v) for v in box)
-    if x1 - x0 < 4 or y1 - y0 < 4:
-        return
-    d.rounded_rectangle([x0, y0, x1, y1], 2, fill=OUT)                  # borde negro
-    d.rounded_rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], 1, fill=LIT_SIDE if lit else CAP_SIDE)
-    d.rounded_rectangle([x0 + 1, y0 + 3, x1 - 1, y1 - 1], 1, fill=LIT if lit else CAP)
-    col = LEG
+    q2 = shrink(q, 0.9)
+    poly(d, q2, LIT_SIDE if lit else CAP_SIDE, OUT)
+    face = [(x, y - 1) for x, y in shrink(q2, 0.8)]                   # la tapa, un poco arriba
+    poly(d, face, LIT if lit else CAP)
+    span = math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1])
     if code in LABELS:
-        t = text_img(LABELS[code], FONT, col)
-    elif code in WORDS and (x1 - x0) >= 18:
-        t = text_img(WORDS[code], SMALL, col)
+        t = text_img(LABELS[code], FONT, LEG, 180)      # de cabeza: de cara al gato
+    elif code in WORDS and span >= 20:
+        t = text_img(WORDS[code], SMALL, LEG, 180)
     else:
         return
-    tx = x0 + 1 + (x1 - x0 - 1 - t.width) // 2
-    ty = y0 + 3 + (y1 - y0 - 3 - t.height) // 2
-    im.alpha_composite(t, (tx, ty))
+    cx = sum(p[0] for p in face) / 4
+    cy = sum(p[1] for p in face) / 4
+    im.alpha_composite(t, (round(cx - t.width / 2), round(cy - t.height / 2) - 1))
 
 
 def keyboard(im):
-    d = ImageDraw.Draw(im)
-    pad = 4
-    tl = (KB_TOP[0] - pad, KB_TOP[2] - pad)
-    tr = (KB_TOP[1] + pad, KB_TOP[2] - pad)
-    br = (KB_BOT[1] + pad, KB_BOT[2] + pad)
-    bl = (KB_BOT[0] - pad, KB_BOT[2] + pad)
+    shadow(im, KB_Q)
     kb = new()
-    kd = ImageDraw.Draw(kb)
-    poly(kd, [bl, br, (br[0], br[1] + 4), (bl[0], bl[1] + 4)], BOARD_F)
-    poly(kd, [tl, tr, br, bl], BOARD)
+    d = ImageDraw.Draw(kb)
+    q = KB_Q
+    poly(d, [q[3], q[2], (q[2][0], q[2][1] + 5), (q[3][0], q[3][1] + 5)], BOARD_F)   # grosor
+    poly(d, [q[1], q[2], (q[2][0], q[2][1] + 5), (q[1][0], q[1][1] + 5)], BOARD_F)
+    poly(d, q, BOARD)
     kb = outline(kb)
-    sh = new()
-    poly(ImageDraw.Draw(sh), [(x + 3, y + 4) for x, y in (tl, tr, (br[0], br[1] + 4), (bl[0], bl[1] + 4))],
-         (120, 100, 80, 60))
-    im.alpha_composite(sh)
     im.alpha_composite(kb)
-    for code, box in CELLS.items():
-        cap(im, code, box)
-    d.point((tl[0] + 6, tl[1] + 1), fill=LIT)                         # lucecita
+    for code in KEYS:
+        cap(im, code)
+    d = ImageDraw.Draw(im)
+    lp = P(432, 66)
+    d.point((round(lp[0]), round(lp[1])), fill=LIT)
     return im
 
 
@@ -299,84 +358,83 @@ def scene(i):
 # ─────────────────────────── alfombrilla, mouse, tableta, pluma ────────────
 def mousepad():
     im = new()
-    d = ImageDraw.Draw(im)
-    poly(d, [(x + 3, y + 3) for x, y in PAD_Q], (120, 100, 80, 50))
+    shadow(im, PAD_Q, 3, 4)
     pad = new()
-    pd = ImageDraw.Draw(pad)
-    poly(pd, PAD_Q, PAD)
-    poly(pd, [PAD_Q[0], PAD_Q[1], (PAD_Q[1][0] + 0.5, PAD_Q[1][1] + 3), (PAD_Q[0][0] - 0.5, PAD_Q[0][1] + 3)],
-         PAD_L)
+    d = ImageDraw.Draw(pad)
+    q = PAD_Q
+    poly(d, [q[3], q[2], (q[2][0], q[2][1] + 3), (q[3][0], q[3][1] + 3)], PAD_D)
+    poly(d, q, PAD)
+    poly(d, [q[0], q[1], P(206, 13), P(66, 13)], PAD_L)
     im.alpha_composite(outline(pad))
     return im
 
 
 def tablet():
     im = new()
-    sh = ImageDraw.Draw(im)
-    poly(sh, [(x + 3, y + 3) for x, y in TAB_Q], (120, 100, 80, 50))
+    shadow(im, TAB_Q, 3, 4)
     body = new()
     d = ImageDraw.Draw(body)
-    poly(d, TAB_Q, TAB)
-    poly(d, [TAB_Q[0], TAB_Q[1], (TAB_Q[1][0], TAB_Q[1][1] + 3), (TAB_Q[0][0], TAB_Q[0][1] + 3)], TAB_L)
-    body = outline(body)
-    im.alpha_composite(body)
+    q = TAB_Q
+    poly(d, [q[3], q[2], (q[2][0], q[2][1] + 4), (q[3][0], q[3][1] + 4)], (30, 32, 44, 255))
+    poly(d, q, TAB)
+    poly(d, [q[0], q[1], P(214, 9), P(56, 9)], TAB_L)
+    im.alpha_composite(outline(body))
     d = ImageDraw.Draw(im)
     poly(d, AREA_Q, TAB_AREA)
-    n = 400
+    n = 480
     for k in range(n):                                               # borde arcoíris
         u = k / n
-        q = u * 4
-        side = int(q)
-        f = q - side
+        side, f = int(u * 4), u * 4 - int(u * 4)
         p = [_c._lerp_quad(AREA_Q, f, 0), _c._lerp_quad(AREA_Q, 1, f),
              _c._lerp_quad(AREA_Q, 1 - f, 1), _c._lerp_quad(AREA_Q, 0, 1 - f)][min(side, 3)]
-        col = hsv(0.5 + u, 0.55, 1.0)
-        d.point((round(p[0]), round(p[1])), fill=col)
-        d.point((round(p[0]), round(p[1]) + (1 if side == 0 else -1 if side == 2 else 0)),
-                fill=col[:3] + (90,))
-    for b in BTN.values():
-        d.rounded_rectangle(b, 3, fill=TAB_AREA, outline=PEN_L)
-    d.point((TAB_Q[0][0] + 8, TAB_Q[0][1] + 5), fill=LIT)
+        d.point((round(p[0]), round(p[1])), fill=hsv(0.5 + u, 0.55, 1.0))
+    for bq in BTN_Q.values():
+        poly(d, bq, TAB_AREA, PEN_L)
+    lp = P(60, 70)
+    d.point((round(lp[0]), round(lp[1])), fill=LIT)
     return im
 
 
-def paw_top(d, x, y, big=False):
-    """La mano vista desde arriba: dedos marcados."""
-    s = 4 if big else 3
-    for k in (-s, 0, s):
-        d.line([(x + k, y + 4), (x + k, y + 7)], fill=FUR_D)
-    d.line([(x - 6, y - 3), (x + 4, y - 4)], fill=FUR_L)
+def btn_box(b):
+    xs = [p[0] for p in BTN_Q[b]]
+    ys = [p[1] for p in BTN_Q[b]]
+    return [min(xs) + 2, min(ys) + 2, max(xs) - 2, max(ys) - 2]
+
+
+def paw_top(d, x, y):
+    for k in (-4, 0, 4):
+        d.line([(x + k, y + 4), (x + k + 1, y + 8)], fill=FUR_D)
+    d.line([(x - 7, y - 4), (x + 4, y - 5)], fill=FUR_L)
 
 
 def hand(x, y):
     im = new()
-    ell(ImageDraw.Draw(im), x, y, 10, 8.5, FUR)
+    ell(ImageDraw.Draw(im), x, y, 12, 10, FUR)
     im = outline(im)
-    paw_top(ImageDraw.Draw(im), x, y - 1, big=True)
+    paw_top(ImageDraw.Draw(im), x, y - 1)
     return im
 
 
 def mouse_frame(btn=0):
-    """La pata sobre el mouse. btn: 0 nada, 1 izquierdo, 3 derecho."""
     mx, my = MOUSE_AT
     im = new()
     d = ImageDraw.Draw(im)
-    ell(d, mx, my + 4, 10, 13, MOUSE)
+    ell(d, mx, my + 4, 12, 15, MOUSE)
     im = outline(im)
     d = ImageDraw.Draw(im)
-    d.line([(mx, my - 8), (mx, my - 1)], fill=OUT)
+    d.line([(mx, my - 10), (mx, my - 1)], fill=OUT)
     if btn:
         sx = -1 if btn == 1 else 1
-        for y in range(my - 8, my):
-            for x in range(1, 8):
-                if im.getpixel((mx + sx * x, y)) == MOUSE:
-                    d.point((mx + sx * x, y), fill=LIT)
-    d.line([(mx - 6, my + 12), (mx + 4, my + 14)], fill=MOUSE_D)
+        for y in range(round(my) - 10, round(my)):
+            for x in range(1, 10):
+                p = (round(mx + sx * x), y)
+                if im.getpixel(p) == MOUSE:
+                    d.point(p, fill=LIT)
     hx, hy = HAND[0], HAND[1] + (1 if btn else 0)
-    im.alpha_composite(hand(hx, hy + 6))
+    im.alpha_composite(hand(hx, hy))
     if btn:
         d = ImageDraw.Draw(im)
-        for dx, dy in ((-16, -2), (16, -2), (-18, 4), (18, 4)):
+        for dx, dy in ((-18, -2), (18, -2), (-20, 5), (20, 5)):
             d.point((round(hx + dx), round(hy + dy)), fill=LIT)
     return im
 
@@ -386,7 +444,7 @@ def pen_frame(down):
     ty += 1 if down else 0
     im = new()
     d = ImageDraw.Draw(im)
-    top = (tx + 24, ty - 40)
+    top = (tx + 26, ty - 44)
     d.line([(tx, ty), top], fill=PEN, width=4)
     im = outline(im)
     d = ImageDraw.Draw(im)
@@ -395,52 +453,48 @@ def pen_frame(down):
     if down:
         for dx, dy in ((-3, 0), (3, 0), (0, 3), (-2, -2), (2, 2), (-2, 2)):
             d.point((round(tx + dx), round(ty + dy)), fill=PEN_TIP)
-    hx, hy = tx + 12, ty - 14
+    hx, hy = tx + 13, ty - 15
     im.alpha_composite(hand(hx, hy))
     d = ImageDraw.Draw(im)
-    d.line([(hx + 7, hy - 9), top], fill=PEN, width=3)               # asoma por encima
-    d.point((round(top[0]), round(top[1])), fill=PEN_L)
+    d.line([(hx + 8, hy - 10), top], fill=PEN, width=3)
     return im
 
 
 # ─────────────────────────── la pata del teclado ──────────────────────────
 def rest_paw():
     x, y = PAW_REST
-    im = limb(curve((x + 8, EDGE + 4), (x + 12, y + 22), (x, y + 2)), 22)
+    im = limb(curve((x + 10, edge_y(x) + 6), (x + 14, y + 26), (x, y + 2)), 26)
     d = ImageDraw.Draw(im)
-    ell(d, x, y, 13, 15, FUR)
+    ell(d, x, y, 15, 18, FUR)
     im = outline(im)
     d = ImageDraw.Draw(im)
-    ell(d, x, y + 2, 9, 9, CREAM)
-    ell(d, x, y + 5, 4.5, 3.6, BEAN)
-    for dx, dy in ((-6, -4), (0, -7), (6, -4)):
-        ell(d, x + dx, y + dy, 2.4, 2.4, BEAN)
-    ImageDraw.Draw(im).rectangle([0, EDGE + 1, W, H], fill=CLEAR)
-    return im
+    ell(d, x, y + 3, 10, 10, CREAM)
+    ell(d, x, y + 6, 5, 4, BEAN)
+    for dx, dy in ((-7, -4), (0, -8), (7, -4)):
+        ell(d, x + dx, y + dy, 2.7, 2.7, BEAN)
+    return below_edge(im, 1)
 
 
 def key_frame(code):
-    box = CELLS[code]
     im = new()
-    cap(im, code, box, lit=True)
-    x0, y0, x1, y1 = box
-    tx = (x0 + x1) / 2
+    cap(im, code, lit=True)
+    q = KEYS[code]
+    tx = sum(p[0] for p in q) / 4
+    ty = sum(p[1] for p in q) / 4
     if code == 57:
-        tx = 286
-    ty = y0 + (y1 - y0) * 0.45
-    sx = min(300.0, max(250.0, tx + 6))
-    sy = EDGE - 8
-    arm = limb(curve((sx, sy), ((sx + tx) / 2 + 6, (sy + ty) / 2 - 6), (tx, ty - 6)), 30, 18)
-    ell(ImageDraw.Draw(arm), tx, ty - 3, 10, 8, FUR)
+        tx, ty = _c._lerp_quad(QUAD, 0.42, 0.9)
+    sx = min(334.0, max(258.0, tx + 14))
+    sy = edge_y(sx) - 10
+    arm = limb(curve((sx, sy), ((sx + tx) / 2 + 8, (sy + ty) / 2 - 4), (tx + 2, ty - 7)), 32, 20)
+    ell(ImageDraw.Draw(arm), tx, ty - 4, 12, 9, FUR)
     arm = outline(arm)
-    paw_top(ImageDraw.Draw(arm), tx, ty - 4, big=True)
+    paw_top(ImageDraw.Draw(arm), tx, ty - 5)
     ad = ImageDraw.Draw(arm)
-    for dx in (-14, 14):
+    for dx in (-16, 16):
         ad.point((round(tx + dx), round(ty - 1)), fill=LIT)
-        ad.point((round(tx + dx * 1.2), round(ty - 5)), fill=LIT)
+        ad.point((round(tx + dx * 1.2), round(ty - 6)), fill=LIT)
     im.alpha_composite(arm)
-    ImageDraw.Draw(im).rectangle([0, 0, W, sy - 1], fill=CLEAR)
-    return im
+    return above_edge(im, -14)              # el brazo nace detrás del borde (dentro del gato)
 
 
 def frames():
@@ -455,27 +509,26 @@ def frames():
 
 
 def key_frames():
-    return {_c.KEY_NAMES[c]: key_frame(c) for c in CELLS if c in _c.KEY_NAMES}
+    return {_c.KEY_NAMES[c]: key_frame(c) for c in KEYS if c in _c.KEY_NAMES}
 
 
 def rig(k=1):
-    def P(p):
+    def Pt(p):
         return [round(p[0] * k, 2), round(p[1] * k, 2)]
     return {
-        "tablet": [P(p) for p in AREA_Q],
-        "pen_tip": P(PEN_REST),
-        "buttons": {str(b): [round(v * k, 2) for v in (x0 + 1, y0 + 1, x1 - 1, y1 - 1)]
-                    for b, (x0, y0, x1, y1) in BTN.items()},
-        "mouse_arm": {"shoulder": P(SHOULDER), "width": 20 * k, "bend": 8 * k,
-                      "wrist": P((HAND[0] + 4, HAND[1] - 2))},
-        "mouse_range": [34 * k, 18 * k],
+        "tablet": [Pt(p) for p in AREA_Q],
+        "pen_tip": Pt(PEN_REST),
+        "buttons": {str(b): [round(v * k, 2) for v in btn_box(b)] for b in BTN_Q},
+        "mouse_arm": {"shoulder": Pt(SHOULDER), "width": 22 * k, "bend": 8 * k,
+                      "wrist": Pt((HAND[0] + 4, HAND[1] - 2))},
+        "mouse_range": [30 * k, 14 * k],
     }
 
 
 def pack(path):
-    P = frames()
+    P_ = frames()
     meta = {"format": "animalinux-pack", "version": 1, "name": "Gato tecleador",
-            "author": "AnimaLinux", "fps": 6, "poses": list(P), "type": "counter",
+            "author": "AnimaLinux", "fps": 6, "poses": list(P_), "type": "counter",
             "counter": "both", "show_key": False, "device": "mouse", "rig": rig(UP)}
 
     def png(im):
@@ -484,7 +537,7 @@ def pack(path):
         return b.getvalue()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
-        for name, ims in P.items():
+        for name, ims in P_.items():
             for i, im in enumerate(ims):
                 z.writestr(f"poses/{name}/frame_{i:04d}.png", png(im))
         for name, im in key_frames().items():
@@ -492,37 +545,36 @@ def pack(path):
 
 
 # ─────────────────────────── revisión ──────────────────────────────────────
-_P = None
+_F = None
 
 
 def preview(code=None, dev="mouse", pos=(0.0, 0.0), btn=0, trail=(), k=2):
-    global _P
-    if _P is None:
-        _P = frames()
-    P = _P
-    im = P["default"][0].copy()
+    global _F
+    if _F is None:
+        _F = frames()
+    F = _F
+    im = F["default"][0].copy()
     if dev == "mouse":
-        im.alpha_composite(P["mousepad"][0])
-        ox, oy = pos[0] * 34, pos[1] * 18
-        layer = P["mouse"][{0: 0, 1: 1, 3: 2}[btn]]
+        im.alpha_composite(F["mousepad"][0])
+        ox, oy = pos[0] * 30, pos[1] * 14
+        layer = F["mouse"][{0: 0, 1: 1, 3: 2}[btn]]
     else:
-        im.alpha_composite(P["tablet"][0])
-        u, v = (pos[0] + 1) / 2, (pos[1] + 1) / 2
-        px, py = _c._lerp_quad(AREA_Q, u, v)
+        im.alpha_composite(F["tablet"][0])
+        px, py = _c._lerp_quad(AREA_Q, (pos[0] + 1) / 2, (pos[1] + 1) / 2)
         ox, oy = px - PEN_REST[0], py - PEN_REST[1]
         if trail:
             pts = [_c._lerp_quad(AREA_Q, (a + 1) / 2, (b + 1) / 2) for a, b in trail] + [(px, py)]
             ImageDraw.Draw(im).line(pts, fill=(150, 248, 255, 255), width=1)
         if btn:
-            ImageDraw.Draw(im).rounded_rectangle(BTN[btn], 3, fill=(110, 236, 250, 220))
-        layer = P["pen"][1 if btn else 0]
+            ImageDraw.Draw(im).rectangle(btn_box(btn), fill=(110, 236, 250, 220))
+        layer = F["pen"][1 if btn else 0]
     wx, wy = HAND[0] + 4 + ox, HAND[1] - 2 + oy
     c = ((SHOULDER[0] + wx) / 2 - 6, (SHOULDER[1] + wy) / 2 + 6)
-    im.alpha_composite(outline(limb(curve(SHOULDER, c, (wx, wy)), 20)))
+    im.alpha_composite(outline(limb(curve(SHOULDER, c, (wx, wy)), 22)))
     lay = new()
     lay.alpha_composite(layer, (round(ox), round(oy)))
     im.alpha_composite(lay)
-    im.alpha_composite(P["paw"][0] if code is None else key_frame(code))
+    im.alpha_composite(F["paw"][0] if code is None else key_frame(code))
     return im.resize((W * k, H * k), Image.NEAREST)
 
 
