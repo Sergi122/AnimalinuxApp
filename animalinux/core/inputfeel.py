@@ -6,6 +6,10 @@ Lo único que sale de este módulo es:
                        (código físico de Linux, o None si no se sabe) para que
                        la mascota pulse la misma tecla en su dibujo
   on_click(boton)      «clic con el botón 1 (izq.), 2 (medio) o 3 (der.)»
+  on_release(boton)    se soltó ese botón (la mano dibujada deja de apretar)
+  on_move(dx, dy)      el mouse se movió (en «cuentas» del ratón, sin saber
+                       dónde está el puntero): solo si una mascota tiene la
+                       capa «mouse» (want incluye "move")
 
 Solo se enciende mientras haya una mascota Contador en el escritorio (ver
 core/companion.py). Las teclas no se guardan, no se escriben en ningún
@@ -31,6 +35,10 @@ import time
 from gi.repository import GLib
 
 EV_KEY = 1
+EV_REL = 2
+EV_ABS = 3
+BTN_TOUCH = 0x14a
+TOUCH_TO_MOUSE = 1.5      # un touchpad mide en otras unidades: ~«cuentas» de ratón por milímetro
 BTN_MOUSE = {0x110: 1, 0x112: 2, 0x111: 3}      # izquierdo, medio, derecho
 _EVT = struct.Struct("llHHi")                    # struct input_event (time, type, code, value)
 FLUSH_MS = 30                                    # como mucho ~33 avisos por segundo
@@ -112,12 +120,16 @@ class InputFeel:
     """Arranca la mejor fuente disponible en un hilo y entrega los avisos en
     el hilo principal de GTK, agrupados (nunca más de ~33 por segundo)."""
 
-    def __init__(self, on_keys, on_click):
+    def __init__(self, on_keys, on_click, on_move=None, on_release=None):
         # qué recursos se piden: {"keys", "clicks"}. Con solo «clicks» ni
         # siquiera se abren los teclados (ver core/companion.apply_input)
         self.want = frozenset({"keys", "clicks"})
         self._on_keys = on_keys
         self._on_click = on_click
+        self._on_move = on_move
+        self._on_release = on_release
+        self._dx = self._dy = 0.0
+        self._releases = []
         self._lock = threading.Lock()
         self._keys = 0
         self._codes = []
@@ -193,8 +205,11 @@ class InputFeel:
             self._flush_id = 0
 
     def _wants_kind(self, kind):
-        """Teclados solo si se piden teclas; ratones solo si se piden clics."""
-        return ("keys" if kind == "kbd" else "clicks") in self.want
+        """Teclados solo si se piden teclas; ratones solo si se piden clics
+        (o el movimiento)."""
+        if kind == "kbd":
+            return "keys" in self.want
+        return bool({"clicks", "move"} & self.want)
 
     def restart(self):
         self.stop()
@@ -222,6 +237,18 @@ class InputFeel:
                 self._clicks.append(button)
             self._schedule()
 
+    def _release(self, button):
+        with self._lock:
+            if len(self._releases) < 16:
+                self._releases.append(button)
+            self._schedule()
+
+    def _move(self, dx, dy):
+        with self._lock:
+            self._dx += dx
+            self._dy += dy
+            self._schedule()
+
     def _schedule(self):
         if not self._flush_id:
             self._flush_id = GLib.timeout_add(FLUSH_MS, self._flush)
@@ -229,13 +256,20 @@ class InputFeel:
     def _flush(self):
         with self._lock:
             keys, codes, clicks = self._keys, self._codes, self._clicks
+            rel, dx, dy = self._releases, self._dx, self._dy
             self._keys, self._codes, self._clicks = 0, [], []
+            self._releases, self._dx, self._dy = [], 0.0, 0.0
             self._flush_id = 0
         try:
             if keys:
                 self._on_keys(keys, codes)
+            if (dx or dy) and self._on_move is not None:
+                self._on_move(dx, dy)
             for b in clicks:
                 self._on_click(b)
+            if self._on_release is not None:
+                for b in rel:
+                    self._on_release(b)
         except Exception:  # noqa: BLE001
             import traceback
             traceback.print_exc()
@@ -245,6 +279,8 @@ class InputFeel:
     def _run_evdev(self):
         fds = {}                # fd -> ruta
         rest = {}               # fd -> bytes de un evento que llegó a medias
+        absk = {}               # fd -> escala de un touchpad (cuentas → «ratón»)
+        last = {}               # fd -> [x, y] último punto absoluto del dedo
         next_scan = 0.0
         size = _EVT.size
         try:
@@ -257,9 +293,11 @@ class InputFeel:
                         if path in known or not self._wants_kind(kind):
                             continue
                         try:
-                            fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)] = path
+                            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
                         except OSError:
-                            pass
+                            continue
+                        fds[fd] = path
+                        absk[fd] = _abs_scale(fd)
                     if not fds:
                         self.reason = evdev_access()
                         if self.reason != "ok":
@@ -276,23 +314,44 @@ class InputFeel:
                         os.close(fd)
                         fds.pop(fd, None)
                         rest.pop(fd, None)
+                        last.pop(fd, None)
                         continue
                     if not data:                  # se cerró del otro lado
                         os.close(fd)
                         fds.pop(fd, None)
                         rest.pop(fd, None)
+                        last.pop(fd, None)
                         continue
                     data = rest.pop(fd, b"") + data
                     cut = len(data) - len(data) % size
                     if cut < len(data):
                         rest[fd] = data[cut:]
+                    move = "move" in self.want
                     for _s, _us, typ, code, value in _EVT.iter_unpack(data[:cut]):
-                        if typ != EV_KEY or value != 1:      # solo al bajar (sin repeticiones)
+                        if typ == EV_REL:
+                            if move and code in (0, 1):          # REL_X / REL_Y
+                                self._move(value if code == 0 else 0, value if code == 1 else 0)
+                            continue
+                        if typ == EV_ABS:
+                            if move and code in (0, 1):          # ABS_X / ABS_Y (touchpad)
+                                p = last.setdefault(fd, [None, None])
+                                if p[code] is not None:
+                                    d = (value - p[code]) * absk.get(fd, 0.0)
+                                    self._move(d if code == 0 else 0, d if code == 1 else 0)
+                                p[code] = value
+                            continue
+                        if typ != EV_KEY:
+                            continue
+                        if code == BTN_TOUCH and value == 0:     # levantó el dedo
+                            last.pop(fd, None)
                             continue
                         if code in BTN_MOUSE:
                             if "clicks" in self.want:
-                                self._click(BTN_MOUSE[code])
-                        elif _is_key(code) and "keys" in self.want:
+                                if value == 1:
+                                    self._click(BTN_MOUSE[code])
+                                elif value == 0:
+                                    self._release(BTN_MOUSE[code])
+                        elif value == 1 and _is_key(code) and "keys" in self.want:
                             self._key(code)
         finally:
             for fd in fds:
@@ -314,7 +373,9 @@ class InputFeel:
             root = d.screen().root
             root.xinput_select_events([(xinput.AllMasterDevices,
                                         (xinput.RawKeyPressMask if "keys" in self.want else 0)
-                                        | (xinput.RawButtonPressMask if "clicks" in self.want else 0))])
+                                        | (xinput.RawButtonPressMask | xinput.RawButtonReleaseMask
+                                           if "clicks" in self.want else 0)
+                                        | (xinput.RawMotionMask if "move" in self.want else 0))])
             d.flush()
             xfd = d.fileno()
             while not self._stop.is_set():
@@ -328,10 +389,14 @@ class InputFeel:
                     if ev.evtype == xinput.RawKeyPress:
                         k = _raw_detail(ev)
                         self._key(k - 8 if isinstance(k, int) and k >= 8 else None)
-                    elif ev.evtype == xinput.RawButtonPress:
+                    elif ev.evtype in (xinput.RawButtonPress, xinput.RawButtonRelease):
                         b = _raw_detail(ev)
                         if b in (1, 2, 3):            # 4–7 = rueda: no es un clic
-                            self._click(b)
+                            (self._click if ev.evtype == xinput.RawButtonPress else self._release)(b)
+                    elif ev.evtype == xinput.RawMotion:
+                        dx, dy = _raw_motion(getattr(ev, "data", None))
+                        if dx or dy:
+                            self._move(dx, dy)
         finally:
             d.close()
 
@@ -354,6 +419,13 @@ class InputFeel:
             buttons = tuple(bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (1, 4, 2))
             now = (lii.dwTime, pt.x, pt.y, buttons)
             keys, clicks = win32_step(state, now)
+            if state is not None:
+                if "move" in self.want and (pt.x, pt.y) != state[1:3]:
+                    self._move(pt.x - state[1], pt.y - state[2])
+                if "clicks" in self.want:
+                    for i, (a, b) in enumerate(zip(state[3], buttons)):
+                        if a and not b:
+                            self._release((1, 2, 3)[i])
             state = now
             if "clicks" in self.want:
                 for b in clicks:
@@ -384,3 +456,45 @@ def _raw_detail(ev):
         return struct.unpack_from("=I", data, 6)[0]
     detail = getattr(data, "detail", None) if data is not None else None
     return detail if isinstance(detail, int) else 1
+
+
+def _abs_scale(fd):
+    """Cuántas «cuentas de ratón» vale una unidad del eje X de un touchpad
+    (EVIOCGABS: resolución en unidades/mm). 0 si el dispositivo no es absoluto."""
+    try:
+        import fcntl
+        buf = bytearray(24)                 # struct input_absinfo: 6 × int32
+        req = (2 << 30) | (24 << 16) | (ord("E") << 8) | 0x40   # EVIOCGABS(ABS_X)
+        fcntl.ioctl(fd, req, buf, True)
+        _val, lo, hi, _fz, _fl, res = struct.unpack("6i", bytes(buf))
+        if res > 0:
+            return TOUCH_TO_MOUSE * 4 / res          # ~4 cuentas de ratón por mm
+        if hi > lo:
+            return TOUCH_TO_MOUSE * 400 / (hi - lo)  # sin resolución: el ancho = 400 cuentas
+    except (OSError, ImportError, struct.error):
+        pass
+    return 0.0
+
+
+def _raw_motion(data):
+    """(dx, dy) de un XI_RawMotion. Tras deviceid(2) time(4) detail(4)
+    sourceid(2) valuators_len(2) flags(4) pad(4) va la máscara de valuadores
+    (valuators_len × 4 bytes) y luego un FP3232 por cada valuador encendido."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 22:
+        return 0.0, 0.0
+    try:
+        mlen = struct.unpack_from("=H", data, 12)[0]
+        off = 22
+        mask = int.from_bytes(data[off:off + mlen * 4], "little")
+        off += mlen * 4
+        vals = {}
+        i = 0
+        while mask >> i and i < 32:
+            if mask >> i & 1:
+                hi, lo = struct.unpack_from("=iI", data, off)
+                vals[i] = hi + lo / 2 ** 32
+                off += 8
+            i += 1
+        return vals.get(0, 0.0), vals.get(1, 0.0)
+    except struct.error:
+        return 0.0, 0.0

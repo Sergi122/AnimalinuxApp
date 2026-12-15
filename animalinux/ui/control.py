@@ -915,6 +915,21 @@ class ControlWindow(Gtk.ApplicationWindow):
                 win.anim["show_key"] = b.get_active()
         chk.connect("toggled", toggled)
         outer.append(chk)
+        has_kb = bool(_counter.keyboard_quad(anim))
+        if has_kb:
+            chk.set_label(tr("Mostrar también la tecla encima (ya se ve en su teclado)"))
+            chk.set_active(bool(anim.get("show_key", False)))
+        kb = Gtk.Button(label=tr("⌨ Cambiar el teclado de su dibujo…") if has_kb
+                        else tr("⌨ Marcar el teclado de su dibujo…"))
+        kb.set_tooltip_text(tr("Marca las 4 esquinas del teclado que dibujaste y la tecla "
+                               "que pulses se iluminará en su sitio, con la pata encima."))
+        kb.set_halign(Gtk.Align.START)
+
+        def open_kb(_b):
+            from .keyboard_dialog import KeyboardDialog
+            KeyboardDialog(self, self.app, self.app.library.animations.get(aid, anim)).present()
+        kb.connect("clicked", open_kb)
+        outer.append(kb)
         return outer
 
     def _pose_toggles_row(self, anim):

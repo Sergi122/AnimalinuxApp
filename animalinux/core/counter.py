@@ -13,6 +13,17 @@ tecla o clic que haces en el equipo, con las poses que dibujó su autor:
 Lleva un cartelito con lo que llevas hoy («⌨ 1 234 · 🖱 56») y, si quieres,
 muestra un instante la tecla que pulsaste (W, Espacio…).
 
+Mascota «con teclado» (la forma más viva): el autor dibuja, en el MISMO
+lienzo y en su sitio de descanso,
+
+  default     el cuerpo y el teclado (con todas las teclas que quiera)
+  paw         (capa) la pata que teclea: cuadro 1 arriba, cuadro 2 pulsando
+  mouse       (capa) la mano con el mouse: cuadro 1 normal, cuadro 2 apretando
+
+y en la app marca las 4 esquinas de su teclado (anim["rig"]). La app sabe
+entonces dónde está cada tecla: ilumina la que pulsas EN el dibujo, lleva la
+pata hasta ella, y mueve la mano del mouse cuando mueves el tuyo.
+
 La escucha del teclado y del mouse es un RECURSO de la app: solo se enciende
 mientras haya en el escritorio al menos una mascota Contador que lo use, y
 solo se usa para ellas (las demás mascotas reaccionan únicamente cuando las
@@ -25,8 +36,9 @@ import json
 
 from ..i18n import N_, tr
 
-POSES = ("key", "key_left", "key_right", "click")
-KEY_POSES = ("key", "key_left", "key_right")
+POSES = ("key", "key_left", "key_right", "click", "paw", "mouse")
+KEY_POSES = ("key", "key_left", "key_right", "paw")
+LAYERS = ("paw", "mouse")           # capas que la app mueve encima de «default»
 HISTORY_DAYS = 30
 
 COUNT_MODES = ("auto", "keys", "clicks", "both")
@@ -51,11 +63,14 @@ def resources(anim):
         return {"keys", "clicks"}
     poses = set(anim.get("poses", ())) - set(anim.get("disabled_poses", ()))
     out = set()
-    if poses & set(KEY_POSES):
+    if poses & set(KEY_POSES) or keyboard_quad(anim):
         out.add("keys")
-    if "click" in poses:
+    if "click" in poses or "mouse" in poses:
         out.add("clicks")
-    return out or {"keys", "clicks"}
+    out = out or {"keys", "clicks"}
+    if "mouse" in poses and "clicks" in out:
+        out.add("move")                 # la mano sigue a tu mouse
+    return out
 
 
 def missing(anim):
@@ -66,9 +81,12 @@ def missing(anim):
     need = []
     if "keys" in res and not poses & set(KEY_POSES):
         need.append("key")
-    if "clicks" in res and "click" not in poses:
+    if "clicks" in res and not poses & {"click", "mouse"}:
         need.append("click")
     if not need:
+        if "paw" in poses and not keyboard_quad(anim):
+            return tr("Marca su teclado (⋯ → «Marcar el teclado»): así la pata sabe "
+                      "a qué tecla ir.")
         return None
     return tr("Le falta dibujar la pose «{x0}»: sin ella cuenta, pero no se mueve.",
               x0=" / ".join(need))
@@ -263,3 +281,87 @@ def detect_mode(poses, declared=None):
     if s & set(POSES) and "walk" not in s:
         return "counter"
     return "life" if len(s) > 1 else "gif"
+
+
+# ═════════════════════════════ el teclado dibujado ═══════════════════════════
+# Filas de la distribución, de arriba abajo: (código evdev, ancho en teclas).
+# None = hueco. Se usan para saber dónde cae cada tecla dentro del teclado
+# que marcó el autor (sus 4 esquinas), sin que tenga que marcar tecla a tecla.
+LAYOUTS = {
+    "60": [   # teclado normal sin teclado numérico (5 filas, la mayoría de las teclas)
+        [(41, 1)] + [(c, 1) for c in range(2, 14)] + [(14, 2)],
+        [(15, 1.5)] + [(c, 1) for c in range(16, 28)] + [(43, 1.5)],
+        [(58, 1.75)] + [(c, 1) for c in range(30, 41)] + [(28, 2.25)],
+        [(42, 2.25)] + [(c, 1) for c in range(44, 54)] + [(54, 2.75)],
+        [(29, 1.25), (125, 1.25), (56, 1.25), (57, 6.25), (100, 1.25), (126, 1.25),
+         (127, 1.25), (97, 1.25)],
+    ],
+    "letters": [   # solo letras y espacio (teclados pequeños)
+        [(c, 1) for c in range(16, 26)],
+        [(None, 0.25)] + [(c, 1) for c in range(30, 40)],
+        [(None, 0.75)] + [(c, 1) for c in range(44, 51)],
+        [(None, 2.5), (57, 5)],
+    ],
+}
+LAYOUT_LABELS = {"60": N_("Teclado completo (5 filas)"), "letters": N_("Solo letras y espacio")}
+# teclas que no están dibujadas: se iluminan en la más parecida
+ALIAS = {1: 41, 111: 14, 110: 14, 102: 14, 107: 28, 104: 14, 109: 28,
+         **{59 + i: 2 + i for i in range(10)}, 87: 12, 88: 13,        # F1-F12 → fila de números
+         103: 127, 108: 127, 105: 126, 106: 97,                        # flechas → abajo a la derecha
+         96: 28, 98: 53, 55: 9, 74: 12, 78: 13, 83: 52,                # teclado numérico
+         **{c: d for c, d in zip((79, 80, 81, 75, 76, 77, 71, 72, 73, 82),
+                                 (2, 3, 4, 5, 6, 7, 8, 9, 10, 11))},
+         99: 127, 70: 14, 119: 14, 125: 125}
+LETTERS_ALIAS = {**{c: 30 for c in range(2, 7)}, **{c: 38 for c in range(7, 12)}, 41: 16,
+                 15: 16, 58: 30, 42: 44, 29: 57, 56: 57, 100: 57, 97: 57, 54: 50,
+                 14: 25, 28: 39, 12: 25, 13: 25, 26: 25, 27: 25, 43: 25, 40: 39,
+                 51: 50, 52: 50, 53: 50, 125: 57, 126: 57, 127: 57}
+
+
+def keyboard_quad(anim):
+    """Las 4 esquinas del teclado dibujado [(x, y)×4] (arriba-izq., arriba-der.,
+    abajo-der., abajo-izq., en píxeles del dibujo) o None si no se marcó."""
+    q = (anim.get("rig") or {}).get("keyboard")
+    try:
+        q = [(float(x), float(y)) for x, y in q]
+    except (TypeError, ValueError):
+        return None
+    return q if len(q) == 4 else None
+
+
+def _lerp_quad(q, s, t):
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = q
+    x = (1 - s) * (1 - t) * ax + s * (1 - t) * bx + s * t * cx + (1 - s) * t * dx
+    y = (1 - s) * (1 - t) * ay + s * (1 - t) * by + s * t * cy + (1 - s) * t * dy
+    return x, y
+
+
+def key_cells(quad, layout="60"):
+    """{código: (x0, y0, x1, y1)} — la caja de cada tecla dentro del teclado
+    marcado. Sirve también para teclados en perspectiva o dibujados del
+    revés (de cara a la mascota): solo importa el orden de las esquinas."""
+    rows = LAYOUTS.get(layout) or LAYOUTS["60"]
+    width = max(sum(w for _c, w in r) for r in rows)
+    out = {}
+    for ri, row in enumerate(rows):
+        u = 0.0
+        t0, t1 = ri / len(rows), (ri + 1) / len(rows)
+        for code, w in row:
+            if code is not None:
+                s0, s1 = u / width, (u + w) / width
+                pts = [_lerp_quad(quad, s, t) for s in (s0, s1) for t in (t0, t1)]
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                out[code] = (min(xs), min(ys), max(xs), max(ys))
+            u += w
+    return out
+
+
+def key_cell(cells, code, layout="60"):
+    """Caja de una tecla, o de la más parecida si no está dibujada (F1, flechas…)."""
+    if code in cells:
+        return cells[code]
+    alias = (LETTERS_ALIAS if layout == "letters" else ALIAS).get(code)
+    if alias in cells:
+        return cells[alias]
+    return None

@@ -35,7 +35,8 @@ from .poses import PoseLoaderMixin  # noqa: E402
 from .toy import ToyMixin  # noqa: E402
 from . import _x11_hints, _x11_panel
 from .clock import Clock  # noqa: E402
-from . import bubble as _bubble  # noqa: E402
+from . import bubble as _bubble
+from . import layers as _layers  # noqa: E402
 from .. import settings
 
 _CSS_APPLIED = False
@@ -63,6 +64,7 @@ class ScaledPaintable(GObject.GObject, Gdk.Paintable):
         self._mirror = False   # espejo horizontal (mirar a la izquierda)
         self._spin = 0.0       # giro sobre el CENTRO (juguetes que ruedan), grados
         self._bubble = None    # (textura, w, h, ancla) del globo/cartel, ver bubble.py
+        self._layers = None    # capas de una Contador con teclado, ver layers.py
 
     def set_texture(self, tex):
         self._tex = tex
@@ -95,6 +97,10 @@ class ScaledPaintable(GObject.GObject, Gdk.Paintable):
         if deg != self._spin:
             self._spin = deg
             self.invalidate_contents()
+
+    def set_layers(self, layers):
+        self._layers = layers or None
+        self.invalidate_contents()
 
     def set_bubble(self, bubble):
         self._bubble = bubble
@@ -135,9 +141,11 @@ class ScaledPaintable(GObject.GObject, Gdk.Paintable):
             snapshot.scale(-1.0, 1.0)
             snapshot.translate(Graphene.Point().init(-width / 2.0, 0))
             self._tex.snapshot(snapshot, width, height)
+            _layers.draw(snapshot, self._layers, width, height)
             snapshot.restore()
         else:
             self._tex.snapshot(snapshot, width, height)
+            _layers.draw(snapshot, self._layers, width, height)
         if deform:
             snapshot.restore()
         if self._spin:

@@ -95,7 +95,7 @@ class Companion:
         self._remind_min = {"water": 0, "stand": 0}
         self._remind_id = 0
         self.counts = _counter.DayCount(paths.DATA_DIR / "counter.json")
-        self.feel = InputFeel(self._on_keys, self._on_click)
+        self.feel = InputFeel(self._on_keys, self._on_click, self._on_move, self._on_release)
         self._keymap = None
 
     # ── arranque / parada ─────────────────────────────────────────────────
@@ -217,12 +217,12 @@ class Companion:
             return
         self.counts.add(keys=n)
         pets = [w for w in self.counter_pets() if "keys" in _counter.resources(w.anim)]
-        code = codes[-1] if codes else None
-        label = self._label(code)
-        side = _counter.key_side(code)
-        for w in pets:
-            for _ in range(min(n, 3)):          # varias de golpe: avanza varios cuadros
-                self._safe(w.counter_hit, "key", side, label)
+        recent = list(codes or ())[-3:] or [None] * max(1, min(n, 3))
+        for code in recent:                     # varias de golpe: una pulsación por tecla
+            label = self._label(code)
+            side = _counter.key_side(code)
+            for w in pets:
+                self._safe(w.counter_hit, "key", side, label, code)
         self.refresh_counters()
 
     def _on_click(self, button):
@@ -231,8 +231,19 @@ class Companion:
         self.counts.add(clicks=1)
         for w in self.counter_pets():
             if "clicks" in _counter.resources(w.anim):
-                self._safe(w.counter_hit, "click", 0, None)
+                self._safe(w.counter_hit, "click", 0, None, button)
         self.refresh_counters()
+
+    def _on_release(self, button):
+        for w in self.counter_pets():
+            self._safe(w.counter_release, button)
+
+    def _on_move(self, dx, dy):
+        if self.dnd:
+            return
+        for w in self.counter_pets():
+            if "move" in _counter.resources(w.anim):
+                self._safe(w.counter_move, dx, dy)
 
     @staticmethod
     def _safe(fn, *a):

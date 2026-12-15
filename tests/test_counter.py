@@ -181,8 +181,14 @@ class _DirPet:
         self.mode = mode
         self.hits, self.shown = [], []
 
-    def counter_hit(self, kind, side, label):
+    def counter_hit(self, kind, side, label, code=None):
         self.hits.append((kind, side, label))
+
+    def counter_move(self, dx, dy):
+        self.hits.append(("move", dx, dy))
+
+    def counter_release(self, b):
+        self.hits.append(("release", b))
 
     def counter_show(self, k, c):
         self.shown.append((k, c))
@@ -255,7 +261,9 @@ def _counter_pet(poses):
     o._schedule_anim = lambda: None
     o._gif_bop = lambda k, s: o.bops.append(s)
     o._counter_render = lambda: None
-    for name in ("counter_hit", "_counter_pose", "_counter_tick"):
+    o._rig = False                           # sin capas: el comportamiento de siempre
+    for name in ("counter_hit", "_counter_pose", "_counter_tick", "_rig_key", "_rig_click",
+                 "_rig_setup"):
         setattr(o, name, types.MethodType(getattr(CounterMixin, name), o))
     return o
 
@@ -344,3 +352,145 @@ def test_reader_opens_only_wanted_devices():
     assert f._wants_kind("mouse") and not f._wants_kind("kbd")
     f.want = frozenset({"keys"})
     assert f._wants_kind("kbd") and not f._wants_kind("mouse")
+
+
+# ═════════════════════ teclado dibujado + capas ══════════════════════
+def test_key_cells_follow_the_marked_keyboard():
+    quad = [(10, 20), (160, 20), (160, 70), (10, 70)]       # 150×50 px, 5 filas
+    cells = counter.key_cells(quad, "60")
+    assert len(cells) >= 60                                  # casi todas las teclas
+    q, p, space, a = cells[16], cells[25], cells[57], cells[30]
+    assert q[0] < p[0] and abs(q[1] - p[1]) < 1e-6           # Q y P en la misma fila
+    assert a[1] > q[1] and space[1] > a[1]                   # A debajo, espacio abajo del todo
+    assert space[2] - space[0] > 5 * (q[2] - q[0])           # el espacio es ancho
+    assert all(10 <= b[0] and b[2] <= 160.01 and 20 <= b[1] and b[3] <= 70.01 for b in cells.values())
+    # F5 / flechas no están dibujadas: caen en la más parecida
+    assert counter.key_cell(cells, 63) == cells[6] and counter.key_cell(cells, 103) is not None
+    # dibujado del revés (de cara a la mascota): Q queda abajo a la derecha
+    rev = counter.key_cells([(160, 70), (10, 70), (10, 20), (160, 20)], "60")
+    assert rev[16][0] > rev[25][0] and rev[16][1] > rev[57][1]
+    small = counter.key_cells(quad, "letters")
+    assert 16 in small and 57 in small and 2 not in small
+    assert counter.key_cell(small, 2, "letters") == small[30]
+
+
+def test_paw_and_mouse_layers_ask_for_the_right_resources():
+    a = {"poses": ["default", "paw", "mouse"], "rig": {"keyboard": [[0, 0], [9, 0], [9, 4], [0, 4]]}}
+    assert counter.resources(a) == {"keys", "clicks", "move"}
+    assert counter.missing(a) is None
+    a2 = {"poses": ["default", "paw"]}
+    assert counter.resources(a2) == {"keys"}
+    assert "teclado" in counter.missing(a2)                  # falta marcar su teclado
+    assert counter.detect_mode(["default", "paw", "mouse"]) == "counter"
+
+
+def test_evdev_reader_moves_and_releases(tmp_path, monkeypatch):
+    fifo = tmp_path / "event98"
+    os.mkfifo(fifo)
+    monkeypatch.setattr(inputfeel, "list_devices", lambda text=None: [(str(fifo), "mouse")])
+    monkeypatch.setattr(inputfeel, "evdev_access", lambda: "ok")
+    monkeypatch.setattr(inputfeel.sys, "platform", "linux")
+    got = {"move": [0, 0], "clicks": [], "rel": []}
+
+    def mv(dx, dy):
+        got["move"][0] += dx
+        got["move"][1] += dy
+    f = inputfeel.InputFeel(lambda n, c: None, got["clicks"].append, mv, got["rel"].append)
+    assert f.start({"clicks", "move"})
+    w = os.open(fifo, os.O_WRONLY)
+    os.write(w, b"".join([_ev(2, 0, 7), _ev(2, 1, -3), _ev(2, 0, 5),
+                          _ev(1, 0x110, 1), _ev(1, 0x110, 0)]))
+    ctx = GLib.MainContext.default()
+    end = time.monotonic() + 2
+    while time.monotonic() < end and not got["rel"]:
+        ctx.iteration(False)
+        time.sleep(0.01)
+    f.stop()
+    os.close(w)
+    assert got == {"move": [12, -3], "clicks": [1], "rel": [1]}
+
+
+def test_xinput_raw_motion_is_decoded():
+    import struct as st
+    head = st.pack("=HIIHHI4x", 2, 0, 0, 2, 1, 0)           # deviceid … valuators_len=1
+    data = head + st.pack("=I", 0b11) + st.pack("=iI", 3, 2 ** 31) + st.pack("=iI", -2, 0)
+    assert inputfeel._raw_motion(data) == (3.5, -2.0)
+    assert inputfeel._raw_motion(b"") == (0.0, 0.0)
+
+
+class _LPaint:
+    def __init__(self):
+        self.layers = None
+        self.tex = None
+
+    def set_layers(self, layers):
+        self.layers = layers
+
+    def set_texture(self, t):
+        self.tex = t
+
+
+def _rig_pet(tmp_path, poses=("default", "paw", "mouse")):
+    from PIL import Image
+    for p in poses:
+        d = tmp_path / p
+        d.mkdir()
+        for i in range(2):
+            im = Image.new("RGBA", (100, 50))
+            if p == "paw":                                   # pata en reposo: punta en (50, 30+i)
+                for y in range(20, 31 + i):
+                    im.putpixel((50, y), (200, 100, 50, 255))
+            im.save(d / f"frame_{i:04d}.png")
+    o = types.SimpleNamespace(
+        mode="counter", _pose="default", _index=0, _paused=False, _dragging=False,
+        _paintable=_LPaint(), _rig=None, _crop_box=None, _orig_size=None, _base_size=(100, 50),
+        _frames_dir=str(tmp_path), _hit_next=None, _hit_at=None, _space_alt=1,
+        _counter_key=None, _counter_key_id=0, bops=[],
+        anim={"poses": list(poses), "rig": {"keyboard": [[0, 30], [100, 30], [100, 50], [0, 50]]}})
+    frames = {p: [f"{p}{i}" for i in range(2)] for p in poses}
+    o._frames_for = lambda p: frames.get(p) or frames["default"]
+    o._has_pose = lambda p: p in frames
+    o._schedule_anim = lambda: None
+    o._gif_bop = lambda k, s: o.bops.append(s)
+    o._counter_render = lambda: None
+    for name in dir(CounterMixin):
+        if name.startswith(("_rig", "_frac", "_paw", "_orig", "_arm", "counter_", "_counter")):
+            attr = getattr(CounterMixin, name)
+            if callable(attr):
+                setattr(o, name, types.MethodType(attr, o))
+    o._rig_wake = lambda: None
+    return o
+
+
+def test_key_lights_up_on_the_drawing_and_the_paw_goes_there(tmp_path):
+    o = _rig_pet(tmp_path)
+    o._counter_tick(["default0"])                           # al aparecer: capas en reposo
+    kinds = [l[0] for l in o._paintable.layers]
+    assert kinds == ["tex", "tex"] and o._paintable.layers[1][2:] == (0.0, 0.0)
+    o.counter_hit("key", -1, "W", 17)                        # W
+    glow = [l for l in o._paintable.layers if l[0] == "glow"]
+    assert len(glow) == 1 and not o.bops                     # se ilumina, sin saltito
+    gx = (glow[0][2] + glow[0][4]) / 2
+    assert 0.1 < gx < 0.25                                   # W está a la izquierda
+    paw = [l for l in o._paintable.layers if l[0] == "tex"][-1]
+    assert paw[1] == "paw1"                                  # pulsando
+    tip = o._rig["tip"]
+    assert abs(o._rig["paw_to"][0] + tip[0] - gx) < 1e-6     # la punta va a la W
+    assert [l[0] for l in o._paintable.layers][-1] == "ring"   # el contorno, encima de la pata
+    o._rig["paw_at"] = list(o._rig["paw_to"])
+    o.counter_hit("key", 1, "P", 25)
+    assert o._rig["paw_to"][0] + tip[0] > 0.6                # P, a la derecha
+
+
+def test_mouse_hand_follows_moves_and_presses(tmp_path):
+    o = _rig_pet(tmp_path)
+    o._rig_setup()
+    o.counter_move(250, 0)
+    ms = [l for l in o._paintable.layers if l[1] in ("mouse0", "mouse1")][0]
+    assert ms[1] == "mouse0" and ms[2] > 0 and ms[3] == 0
+    o.counter_move(99999, -99999)                            # no se sale de su recorrido
+    assert o._rig["ms"] == [1.0, -1.0]
+    o.counter_hit("click", 0, None, 1)
+    assert [l for l in o._paintable.layers if l[1] == "mouse1"]
+    o.counter_release(1)
+    assert [l for l in o._paintable.layers if l[1] == "mouse0"]

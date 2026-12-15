@@ -80,3 +80,21 @@ Keys are shown for an instant and forgotten: only the day's total is saved.
 Create one with **New pet → Counter** (guided pixel or animation editor), or
 import a folder with `default/`, `key/` and/or `click/` (without `walk/` it is
 detected as a Counter). Example: `python tools/pets/catmouse.py --pack cat.alpack`.
+
+### With a keyboard: the key shows in its place
+
+To make your pet press **the same key** you press on a drawn keyboard (and
+move its hand when you move the mouse), draw on the **same canvas**:
+
+| Pose | What to draw |
+|---|---|
+| `default` | the body **without hands** and the keyboard, with as many keys as you like |
+| `paw` | only the typing paw, in its resting place (frame 1 up, frame 2 pressing); the rest transparent |
+| `mouse` | the hand holding the mouse (frame 1 normal, frame 2 pressing) |
+
+Then, on its card: **⋯ → «⌨ Mark the keyboard in its drawing…»** and click
+the 4 corners of the keyboard. The app works out where each key is (full
+5-row keyboard or letters only); type in that window to check it. In use, the
+key you press lights up on the drawing and the paw goes to it. Optional in the
+pack (`rig.arm.shoulder`): a shoulder, and the app stretches the arm to the
+paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.

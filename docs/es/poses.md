@@ -82,6 +82,24 @@ Créala con **Nueva mascota → Contador** (editor de píxeles o de animación
 guiado) o importa una carpeta con `default/`, `key/` y/o `click/` (sin `walk/`
 se reconoce como Contador). Ejemplo: `python tools/pets/catmouse.py --pack gato.alpack`.
 
+### Con teclado: la tecla se ve en su sitio
+
+Para que tu mascota pulse **la misma tecla** que tú en un teclado dibujado
+(y mueva la mano cuando mueves el mouse), dibuja en el **mismo lienzo**:
+
+| Pose | Qué dibujar |
+|---|---|
+| `default` | el cuerpo **sin las manos** y el teclado, con todas las teclas que quieras |
+| `paw` | solo la pata que teclea, en su sitio (cuadro 1 arriba, cuadro 2 pulsando); lo demás transparente |
+| `mouse` | la mano con el mouse (cuadro 1 normal, cuadro 2 apretando) |
+
+Luego, en su tarjeta: **⋯ → «⌨ Marcar el teclado de su dibujo…»** y haz clic
+en las 4 esquinas del teclado. La app calcula dónde está cada tecla (teclado
+completo de 5 filas o solo letras); teclea en esa ventana para comprobarlo.
+Al usarla, la tecla que pulsas se ilumina en el dibujo y la pata va hasta ella.
+Opcional en el pack (`rig.arm.shoulder`): un hombro, y la app estira el brazo
+hasta la pata. Ejemplo completo: `python tools/pets/keycat.py --pack gato.alpack`.
+
 ## Si la molestas mucho, se va
 
 Varios clics seguidos la enojan (y con 4 te agarra el mouse). Con muchísimos

@@ -12,8 +12,14 @@ Lo que hace en pantalla una mascota «Contador» (ver core/counter.py).
 
 Usa SOLO las poses que dibujó el autor; la app no inventa cuadros. Si le falta
 la pose, cuenta igual y da un saltito (como una GIF).
+
+Con teclado (capas «paw» / «mouse» y las 4 esquinas en anim["rig"]): la
+tecla que pulsas se ilumina en su sitio del dibujo, la pata va hasta ella y
+la mano del mouse se mueve con tu mouse y aprieta mientras haces clic.
 """
+import json
 import time
+from pathlib import Path
 
 from gi.repository import GLib
 
@@ -21,6 +27,14 @@ from . import bubble as _bubble
 
 KEY_SHOW_S = 0.9         # cuánto se ve la tecla que pulsaste
 CONTINUE_S = 0.8         # si vuelves a pulsar antes de esto, sigue desde el cuadro siguiente
+GLOW_S = 0.22            # cuánto queda encendida una tecla
+PRESS_S = 0.11           # la pata pulsa y se levanta
+REST_S = 0.9             # sin teclear: la pata vuelve a su sitio
+GLOW = (1.0, 0.86, 0.25, 0.62)
+RING = (1.0, 0.78, 0.12, 0.95)
+PAW_AT = 0.2             # la punta de la pata apoya arriba de la tecla: la letra se sigue viendo
+MOUSE_SPAN = (500.0, 320.0)   # cuentas de ratón para ir de un borde al otro del recorrido
+TICK_MS = 16
 
 
 class CounterMixin:
@@ -31,6 +45,264 @@ class CounterMixin:
     _counter_key = None
     _counter_key_id = 0
     _counter_vals = (0, 0)
+
+    # ── con teclado: capas ───────────────────────────────────────────────
+    _rig = None              # dict listo (celdas, puntas…) o False si no tiene
+
+    def _rig_setup(self):
+        """Prepara lo que hace falta para las capas (una vez, o si cambió rig)."""
+        from ..core import counter as _c
+        key = json.dumps(self.anim.get("rig") or {}, sort_keys=True)
+        if self._rig is not None and (self._rig is False or self._rig.get("key") == key):
+            return self._rig
+        paw = self._has_pose("paw")
+        mouse = self._has_pose("mouse")
+        quad = _c.keyboard_quad(self.anim)
+        if not (paw or mouse or quad):
+            self._rig = False
+            return False
+        rig = self.anim.get("rig") or {}
+        layout = rig.get("layout", "60")
+        cells = {}
+        if quad:
+            cells = {c: self._frac_box(b) for c, b in _c.key_cells(quad, layout).items()}
+        ow, oh = self._orig_canvas()
+        rng = rig.get("mouse_range") or (ow * 0.07, oh * 0.05)
+        self._rig = {
+            "key": key, "layout": layout, "cells": cells,
+            "paw": self._frames_for("paw") if paw else None,
+            "mouse": self._frames_for("mouse") if mouse else None,
+            "tip": self._paw_tip() if paw else (0.0, 0.0),
+            "range": (rng[0] / ow, rng[1] / oh),
+            "glows": {},            # código → hasta cuándo
+            "paw_at": [0.0, 0.0], "paw_to": [0.0, 0.0], "paw_down": 0.0, "paw_last": 0.0,
+            "ms": [0.0, 0.0], "ms_down": False, "ms_last": 0.0,
+            "tick": 0,
+            "arm": self._arm_setup(rig.get("arm")) if paw else None,
+        }
+        self._rig_render()
+        return self._rig
+
+    def _arm_setup(self, arm):
+        """Brazo opcional (rig["arm"] = {"shoulder": [x, y], "width": px}): la app
+        lo dibuja en píxeles del hombro a la muñeca, así la pata puede ir lejos
+        sin quedar flotando. Colores sacados de la propia pata."""
+        if not arm or not arm.get("shoulder"):
+            return None
+        files = sorted((Path(self._frames_dir) / "paw").glob("frame_*.png"))
+        if not files:
+            return None
+        try:
+            from PIL import Image
+            im = Image.open(str(files[0])).convert("RGBA")
+        except Exception:  # noqa: BLE001
+            return None
+        b = im.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox()
+        if not b:
+            return None
+        cols = [c for n, c in sorted(im.getcolors(1 << 16) or [], reverse=True) if c[3] > 200]
+        if not cols:
+            return None
+        fill = cols[0]
+        line = min(cols, key=lambda c: c[0] + c[1] + c[2])
+        if self._crop_box and self._orig_size:
+            x0, y0, x1, y1 = self._crop_box
+        else:
+            x0, y0 = 0, 0
+            x1, y1 = self._orig_canvas()
+        wrist = arm.get("wrist") or ((b[0] + b[2]) / 2, b[1] + 1)
+        sx, sy = arm["shoulder"]
+        return {"size": (x1 - x0, y1 - y0), "shoulder": (sx - x0, sy - y0),
+                "wrist": (wrist[0] - x0, wrist[1] - y0), "w": float(arm.get("width", 5)),
+                "fill": fill, "line": line, "cache": {}}
+
+    def _arm_tex(self, r):
+        a = r["arm"]
+        w, h = a["size"]
+        dx = round(r["paw_at"][0] * w)
+        dy = round(r["paw_at"][1] * h)
+        tex = a["cache"].get((dx, dy))
+        if tex is not None:
+            return tex
+        from PIL import Image, ImageDraw
+        from gi.repository import Gdk
+        im = Image.new("RGBA", (w, h))
+        d = ImageDraw.Draw(im)
+        p0 = a["shoulder"]
+        p1 = (a["wrist"][0] + dx, a["wrist"][1] + dy)
+        ww = max(2, int(round(a["w"])))
+        d.line([p0, p1], fill=a["line"], width=ww + 2)
+        for p in (p0, p1):
+            d.ellipse([p[0] - ww / 2 - 1, p[1] - ww / 2 - 1, p[0] + ww / 2 + 1, p[1] + ww / 2 + 1],
+                      fill=a["line"])
+        d.line([p0, p1], fill=a["fill"], width=ww)
+        for p in (p0, p1):
+            d.ellipse([p[0] - ww / 2, p[1] - ww / 2, p[0] + ww / 2, p[1] + ww / 2], fill=a["fill"])
+        tex = Gdk.MemoryTexture.new(w, h, Gdk.MemoryFormat.R8G8B8A8,
+                                    GLib.Bytes.new(im.tobytes()), w * 4)
+        if len(a["cache"]) > 400:
+            a["cache"].clear()
+        a["cache"][(dx, dy)] = tex
+        return tex
+
+    def _orig_canvas(self):
+        if self._crop_box and self._orig_size:
+            return self._orig_size
+        return tuple(self._base_size or (1, 1))
+
+    def _frac(self, x, y):
+        """Píxel del dibujo original → fracción del cuadro que se muestra."""
+        if self._crop_box and self._orig_size:
+            x0, y0, x1, y1 = self._crop_box
+        else:
+            x0, y0 = 0, 0
+            x1, y1 = self._orig_canvas()
+        return (x - x0) / max(1, x1 - x0), (y - y0) / max(1, y1 - y0)
+
+    def _frac_box(self, b):
+        fx0, fy0 = self._frac(b[0], b[1])
+        fx1, fy1 = self._frac(b[2], b[3])
+        return fx0, fy0, fx1, fy1
+
+    def _paw_tip(self):
+        """Punta de la pata (fracción): el centro de abajo del dibujo del
+        cuadro que pulsa (el 2.º si hay; si no, el 1.º), o la que marcó el autor."""
+        tip = (self.anim.get("rig") or {}).get("paw_tip")
+        if tip:
+            return self._frac(*tip)
+        folder = Path(self._frames_dir) / "paw"
+        files = sorted(folder.glob("frame_*.png"))
+        if not files:
+            return 0.5, 0.5
+        try:
+            from PIL import Image
+            im = Image.open(str(files[min(1, len(files) - 1)])).convert("RGBA")
+            b = im.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox()
+        except Exception:  # noqa: BLE001
+            b = None
+        if not b:
+            return 0.5, 0.5
+        return self._frac((b[0] + b[2]) / 2, b[3] - 1)
+
+    def _rig_render(self):
+        r = self._rig
+        if not r:
+            return
+        now = time.monotonic()
+        layers = []
+        rings = []
+        for code, until in list(r["glows"].items()):
+            if until < now:
+                del r["glows"][code]
+                continue
+            box = r["cells"].get(code)
+            if box:
+                layers.append(("glow", GLOW) + tuple(box))
+                rings.append(("ring", RING) + tuple(box))
+        if r["mouse"]:
+            fr = r["mouse"][1 if r["ms_down"] and len(r["mouse"]) > 1 else 0]
+            layers.append(("tex", fr, r["ms"][0] * r["range"][0], r["ms"][1] * r["range"][1]))
+        if r["paw"]:
+            down = now < r["paw_down"] and len(r["paw"]) > 1
+            fr = r["paw"][1 if down else 0]
+            if r.get("arm"):
+                layers.append(("tex", self._arm_tex(r), 0.0, 0.0))
+            layers.append(("tex", fr, r["paw_at"][0], r["paw_at"][1]))
+        self._paintable.set_layers(layers + rings)
+
+    def _rig_wake(self):
+        r = self._rig
+        if r and not r["tick"]:
+            r["tick"] = GLib.timeout_add(TICK_MS, self._rig_step)
+
+    def _rig_step(self):
+        r = self._rig
+        if not r:
+            return False
+        now = time.monotonic()
+        busy = bool(r["glows"]) or now < r["paw_down"]
+        # la pata vuelve a su sitio si dejas de teclear
+        if r["paw"] and now - r["paw_last"] > REST_S:
+            r["paw_to"] = [0.0, 0.0]
+        for i in (0, 1):
+            d = r["paw_to"][i] - r["paw_at"][i]
+            if abs(d) > 0.002:
+                r["paw_at"][i] += d * 0.55
+                busy = True
+            else:
+                r["paw_at"][i] = r["paw_to"][i]
+        if r["paw"] and r["paw_at"] != [0.0, 0.0]:
+            busy = True                       # aún espera para volver
+        # el mouse dibujado vuelve despacio al centro cuando no lo mueves
+        if r["mouse"] and not r["ms_down"] and now - r["ms_last"] > 1.5:
+            for i in (0, 1):
+                if abs(r["ms"][i]) > 0.01:
+                    r["ms"][i] *= 0.94
+                    busy = True
+                else:
+                    r["ms"][i] = 0.0
+        self._rig_render()
+        if not busy:
+            r["tick"] = 0
+            return False
+        return True
+
+    def _rig_key(self, code):
+        """La pata va a la tecla y la ilumina. True si la mascota tiene pata/teclado."""
+        r = self._rig_setup()
+        if not r:
+            return False
+        from ..core import counter as _c
+        now = time.monotonic()
+        box = _c.key_cell(r["cells"], code, r["layout"]) if r["cells"] else None
+        if box is not None:
+            code_key = next((k for k, v in r["cells"].items() if v == box), code)
+            r["glows"][code_key] = now + GLOW_S
+            if r["paw"]:
+                cx, cy = (box[0] + box[2]) / 2, box[1] + (box[3] - box[1]) * PAW_AT
+                r["paw_to"] = [cx - r["tip"][0], cy - r["tip"][1]]
+        if r["paw"]:
+            r["paw_down"] = now + PRESS_S
+            r["paw_last"] = now
+        self._rig_render()
+        self._rig_wake()
+        return bool(r["paw"] or box is not None)
+
+    def counter_move(self, dx, dy):
+        r = self._rig_setup()
+        if not r or not r["mouse"] or self._paused:
+            return
+        r["ms"][0] = max(-1.0, min(1.0, r["ms"][0] + dx / MOUSE_SPAN[0]))
+        r["ms"][1] = max(-1.0, min(1.0, r["ms"][1] + dy / MOUSE_SPAN[1]))
+        r["ms_last"] = time.monotonic()
+        self._rig_render()
+        self._rig_wake()
+
+    def counter_release(self, button=1):
+        r = self._rig
+        if r and r["mouse"] and r["ms_down"]:
+            r["ms_down"] = False
+            r["ms_last"] = time.monotonic()
+            self._rig_render()
+            self._rig_wake()
+
+    def _rig_click(self):
+        r = self._rig_setup()
+        if not r or not r["mouse"]:
+            return False
+        r["ms_down"] = True
+        r["ms_last"] = time.monotonic()
+        self._rig_render()
+        return True
+
+    def rig_reset(self):
+        """Cambió el teclado marcado o las capas: rehacer."""
+        if self._rig:
+            if self._rig["tick"]:
+                GLib.source_remove(self._rig["tick"])
+            self._paintable.set_layers(None)
+        self._rig = None
+        self._rig_setup()
 
     def _counter_pose(self, kind, side):
         if kind == "click":
@@ -49,9 +321,13 @@ class CounterMixin:
                 return p
         return None
 
-    def counter_hit(self, kind, side=0, label=None):
+    def counter_hit(self, kind, side=0, label=None, code=None):
         if self._paused or self._dragging or getattr(self, "_leaving", False):
             return
+        rigged = (self._rig_key(code) if kind == "key" else
+                  self._rig_click() if kind == "click" else False)
+        if rigged and kind == "key" and self._rig.get("cells"):
+            label = None                        # la tecla ya se ve en el teclado dibujado
         if label and self.anim.get("show_key", True):
             self._counter_key = label
             if self._counter_key_id:
@@ -61,7 +337,8 @@ class CounterMixin:
         pose = self._counter_pose(kind, side)
         frames = self._frames_for(pose) if pose else []
         if not frames:
-            self._gif_bop(0.6, side or 1)          # sin su pose: al menos un saltito
+            if not rigged:
+                self._gif_bop(0.6, side or 1)      # sin su pose: al menos un saltito
             return
         if self._hit_next is None:
             self._hit_next, self._hit_at = {}, {}
@@ -82,6 +359,8 @@ class CounterMixin:
 
     def _counter_tick(self, frames):
         """Gancho de _anim_tick. True si manejó el cuadro."""
+        if self._rig is None:
+            self._rig_setup()                  # capas en su sitio desde el principio
         if self._pose == "default":
             return False
         nxt = self._index + 1
@@ -124,7 +403,12 @@ class CounterMixin:
             self._show_bubble(self._sign_bubble)
 
     def counter_off(self):
-        """Dejó de ser Contador (cambió de tipo): quita el cartel."""
+        """Dejó de ser Contador (cambió de tipo): quita el cartel y las capas."""
+        if self._rig:
+            if self._rig["tick"]:
+                GLib.source_remove(self._rig["tick"])
+            self._paintable.set_layers(None)
+        self._rig = None
         self._counter_text = self._counter_key = None
         self._sign_bubble = None
         if self._say_bubble is None:

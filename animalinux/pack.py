@@ -74,6 +74,8 @@ def export_pack(library, anim_id, dest_path):
     if anim.get("mode") == "counter":
         meta["counter"] = anim.get("counter", "auto")
         meta["show_key"] = bool(anim.get("show_key", True))
+        if anim.get("rig"):
+            meta["rig"] = anim["rig"]           # el teclado marcado, el brazo…
 
     with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
@@ -153,6 +155,8 @@ def import_pack(library, pack_path):
             extra["counter"] = meta["counter"]
         if isinstance(meta.get("show_key"), bool):
             extra["show_key"] = meta["show_key"]
+        if isinstance(meta.get("rig"), dict):
+            extra["rig"] = _clean_rig(meta["rig"])
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
                    poses=poses, mode=mode, **extra)
@@ -231,3 +235,36 @@ def _validate_zip(z):
         raise RuntimeError(tr("El pack es demasiado grande (límite 200 MB)."))
     if "mascot.json" not in z.namelist():
         raise RuntimeError(tr("El pack no tiene mascot.json."))
+
+
+def _clean_rig(rig):
+    """Solo números en su sitio: un pack de otra persona no mete nada raro."""
+    from .core import counter as _counter
+    out = {}
+
+    def pt(v):
+        try:
+            x, y = v
+            return [float(x), float(y)]
+        except (TypeError, ValueError):
+            return None
+    kb = rig.get("keyboard")
+    if isinstance(kb, list) and len(kb) == 4 and all(pt(p) for p in kb):
+        out["keyboard"] = [pt(p) for p in kb]
+    if rig.get("layout") in _counter.LAYOUTS:
+        out["layout"] = rig["layout"]
+    if pt(rig.get("mouse_range")):
+        out["mouse_range"] = pt(rig["mouse_range"])
+    if pt(rig.get("paw_tip")):
+        out["paw_tip"] = pt(rig["paw_tip"])
+    arm = rig.get("arm")
+    if isinstance(arm, dict) and pt(arm.get("shoulder")):
+        a = {"shoulder": pt(arm["shoulder"])}
+        try:
+            a["width"] = max(1.0, min(64.0, float(arm.get("width", 5))))
+        except (TypeError, ValueError):
+            a["width"] = 5.0
+        if pt(arm.get("wrist")):
+            a["wrist"] = pt(arm["wrist"])
+        out["arm"] = a
+    return out

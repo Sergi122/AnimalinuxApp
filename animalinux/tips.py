@@ -11,7 +11,7 @@ from .i18n import N_, tr
 
 GUIDED_ORDER = ["default", "idle", "walk", "greet", "jump", "angry", "grab"]
 # mascota «Contador» (ver core/counter.py): quieta + pulsar tecla + clic
-COUNTER_ORDER = ["default", "key", "click"]
+COUNTER_ORDER = ["default", "paw", "mouse"]
 
 # Consejos generales que aplican a cualquier pose (se muestran al principio)
 GENERAL_TIPS = [
@@ -131,6 +131,25 @@ TIPS = {
             N_("Cada clic avanza un cuadro y, si no haces más, la pose se ve entera y vuelve a «default»."),
             N_("Cuenta una pequeña historia: la pata baja, algo reacciona (un ratón que huye…), y vuelve."),
             N_("El primer cuadro es el golpe: que se note aunque hagas un solo clic."),
+        ],
+    },
+    "paw": {
+        "titulo": N_("La pata que teclea (capa)"),
+        "frames": 2,
+        "tips": [
+            N_("Dibuja SOLO la pata (y su brazo), en el mismo lienzo y en su sitio de descanso sobre el teclado; lo demás, transparente."),
+            N_("Cuadro 1: la pata levantada. Cuadro 2: la misma pata un poco más abajo, pulsando."),
+            N_("La app la lleva sola hasta cada tecla que pulses: la punta de abajo es la que toca la tecla."),
+            N_("En «default» dibuja el cuerpo SIN esta pata, y el teclado con todas las teclas que quieras."),
+        ],
+    },
+    "mouse": {
+        "titulo": N_("La mano con el mouse (capa)"),
+        "frames": 2,
+        "tips": [
+            N_("Dibuja la mano agarrando el mouse, en el mismo lienzo y en su sitio; lo demás, transparente."),
+            N_("Cuadro 1: normal. Cuadro 2: apretando el botón (se ve mientras mantienes el clic)."),
+            N_("La app la mueve cuando mueves tu mouse; deja algo de espacio libre alrededor."),
         ],
     },
 }
