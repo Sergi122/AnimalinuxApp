@@ -37,7 +37,7 @@ animalinux --show
 | **Animation editor** | Toon Boom Harmony-style: raster and vector layers, exposure sheet, onion skin, light table, animated camera, 12 brushes, GIF/MP4/PNG export ([guide](docs/animation-editor.md)) |
 | **Sports** | Football, volleyball, basketball, ping-pong and tennis: you play with the mouse against your pets |
 | **Company** | They dance to music, get tired when the CPU is maxed out, jump at notifications, worry about low battery, sleep more at night. Pomodoro and water/stand-up reminders |
-| **Counter pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Keyboard/mouse listening is on **only while a Counter pet is on the desktop**; other pets only react when you touch them (see below) |
+| **Counter pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Two animations to choose from: **keyboard and mouse** (the key you press lights up on its keyboard) or **drawing tablet** (it draws whatever you move with the mouse). Make your own in the editor, with one drawing per key, or import BongoCat models. Keyboard/mouse listening is on **only while a Counter pet is on the desktop**; other pets only react when you touch them (see below) |
 | **Lightweight** | The main window shows live how much CPU and memory the app uses, with all your pets |
 | **Packs** | Share pets as `.alpack` files and download others' from the community catalog. Shimeji packs import too |
 | **7 languages** | English, Español, Português, Français, Deutsch, 日本語, 中文 |
