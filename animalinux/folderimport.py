@@ -31,7 +31,7 @@ from .core import image_processor as importer
 
 KNOWN_POSES = ["default", "idle", "walk", "greet", "kiss", "jump", "angry",
                "grab", "fall", "sleep", "dance", "tired", "worried", "surprised",
-               "stretch", "key", "key_left", "key_right", "click"]
+               "stretch", "key", "key_left", "key_right", "click", "paw", "paw_left", "mouse"]
 IMG_EXT = (".png", ".webp", ".gif", ".jpg", ".jpeg", ".apng")
 
 

@@ -1274,3 +1274,13 @@ TR.update({
 "⌨ Cambiar el teclado de su dibujo…": ("⌨ Change the keyboard in its drawing…", "⌨ Mudar o teclado do desenho…", "⌨ Modifier le clavier de son dessin…", "⌨ Tastatur in der Zeichnung ändern…", "⌨ 絵のキーボードを変更…", "⌨ 修改画中的键盘…"),
 "⌨ Marcar el teclado de su dibujo…": ("⌨ Mark the keyboard in its drawing…", "⌨ Marcar o teclado do desenho…", "⌨ Marquer le clavier de son dessin…", "⌨ Tastatur in der Zeichnung markieren…", "⌨ 絵のキーボードを指定…", "⌨ 标记画中的键盘…"),
 })
+
+TR.update({
+"Compacto: números, letras y espacio": ("Compact: numbers, letters and space", "Compacto: números, letras e espaço", "Compact : chiffres, lettres et espace", "Kompakt: Zahlen, Buchstaben und Leertaste", "コンパクト:数字・文字・スペース", "紧凑:数字、字母和空格"),
+})
+
+TR.update({
+"La otra mano tecleando (capa, opcional)": ("The other hand typing (layer, optional)", "A outra mão digitando (camada, opcional)", "L'autre main qui tape (calque, facultatif)", "Die andere Hand beim Tippen (Ebene, optional)", "もう一方の手でタイプ(レイヤー・任意)", "另一只手打字(图层,可选)"),
+"Es la mano del mouse cuando lo suelta para las teclas de la mitad izquierda: así ningún brazo cruza todo el teclado.": ("It's the mouse hand when it lets go of the mouse for the left-half keys, so no arm has to cross the whole keyboard.", "É a mão do mouse quando o solta para as teclas da metade esquerda: assim nenhum braço cruza o teclado todo.", "C'est la main de la souris quand elle la lâche pour les touches de la moitié gauche : aucun bras ne traverse tout le clavier.", "Das ist die Maushand, wenn sie die Maus für die linke Tastaturhälfte loslässt: So muss kein Arm über die ganze Tastatur.", "左半分のキーを押すとき、マウスを離した手です。腕がキーボード全体を横切らずに済みます。", "这是鼠标手松开鼠标去按左半边按键时的样子:这样没有手臂需要横跨整个键盘。"),
+"Dibújala sobre el teclado (cuadro 1 arriba, cuadro 2 pulsando) y añade a «mouse» un 3.er cuadro con el mouse solo.": ("Draw it over the keyboard (frame 1 up, frame 2 pressing) and add a 3rd frame to «mouse» with the mouse alone.", "Desenhe-a sobre o teclado (quadro 1 em cima, quadro 2 apertando) e acrescente a «mouse» um 3.º quadro só com o mouse.", "Dessinez-la au-dessus du clavier (image 1 levée, image 2 qui appuie) et ajoutez à « mouse » une 3e image avec la souris seule.", "Zeichne sie über der Tastatur (Bild 1 oben, Bild 2 drückend) und gib «mouse» ein 3. Bild mit der Maus allein.", "キーボードの上に描き(コマ1は上、コマ2は押す)、「mouse」にマウスだけの3コマ目を加えます。", "把它画在键盘上方(第 1 帧抬起,第 2 帧按下),并给 «mouse» 加第 3 帧:只有鼠标。"),
+})

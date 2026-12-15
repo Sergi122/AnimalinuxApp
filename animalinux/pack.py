@@ -257,14 +257,19 @@ def _clean_rig(rig):
         out["mouse_range"] = pt(rig["mouse_range"])
     if pt(rig.get("paw_tip")):
         out["paw_tip"] = pt(rig["paw_tip"])
-    arm = rig.get("arm")
-    if isinstance(arm, dict) and pt(arm.get("shoulder")):
-        a = {"shoulder": pt(arm["shoulder"])}
-        try:
-            a["width"] = max(1.0, min(64.0, float(arm.get("width", 5))))
-        except (TypeError, ValueError):
-            a["width"] = 5.0
-        if pt(arm.get("wrist")):
-            a["wrist"] = pt(arm["wrist"])
-        out["arm"] = a
+    for key in ("arm", "mouse_arm", "arm_left"):
+        arm = rig.get(key)
+        if isinstance(arm, dict) and pt(arm.get("shoulder")):
+            a = {"shoulder": pt(arm["shoulder"])}
+            try:
+                a["width"] = max(1.0, min(64.0, float(arm.get("width", 5))))
+            except (TypeError, ValueError):
+                a["width"] = 5.0
+            if pt(arm.get("wrist")):
+                a["wrist"] = pt(arm["wrist"])
+            col = arm.get("color")
+            if isinstance(col, list) and len(col) >= 3 and all(
+                    isinstance(v, int) and 0 <= v <= 255 for v in col[:3]):
+                a["color"] = col[:3]
+            out[key] = a
     return out

@@ -91,13 +91,14 @@ Para que tu mascota pulse **la misma tecla** que tú en un teclado dibujado
 |---|---|
 | `default` | el cuerpo **sin las manos** y el teclado, con todas las teclas que quieras |
 | `paw` | solo la pata que teclea, en su sitio (cuadro 1 arriba, cuadro 2 pulsando); lo demás transparente |
-| `mouse` | la mano con el mouse (cuadro 1 normal, cuadro 2 apretando) |
+| `mouse` | la mano con el mouse (cuadro 1 normal, cuadro 2 apretando, cuadro 3 el mouse solo) |
+| `paw_left` | (opcional) esa misma mano tecleando: suelta el mouse para la mitad izquierda del teclado, así ningún brazo cruza todo el teclado |
 
 Luego, en su tarjeta: **⋯ → «⌨ Marcar el teclado de su dibujo…»** y haz clic
 en las 4 esquinas del teclado. La app calcula dónde está cada tecla (teclado
 completo de 5 filas o solo letras); teclea en esa ventana para comprobarlo.
 Al usarla, la tecla que pulsas se ilumina en el dibujo y la pata va hasta ella.
-Opcional en el pack (`rig.arm.shoulder`): un hombro, y la app estira el brazo
+Opcional en el pack (`rig.arm / mouse_arm / arm_left`): un hombro, y la app estira el brazo
 hasta la pata. Ejemplo completo: `python tools/pets/keycat.py --pack gato.alpack`.
 
 ## Si la molestas mucho, se va

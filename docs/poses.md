@@ -90,11 +90,12 @@ move its hand when you move the mouse), draw on the **same canvas**:
 |---|---|
 | `default` | the body **without hands** and the keyboard, with as many keys as you like |
 | `paw` | only the typing paw, in its resting place (frame 1 up, frame 2 pressing); the rest transparent |
-| `mouse` | the hand holding the mouse (frame 1 normal, frame 2 pressing) |
+| `mouse` | the hand holding the mouse (frame 1 normal, frame 2 pressing, frame 3 the mouse alone) |
+| `paw_left` | (optional) that same hand typing: it lets go of the mouse for the left half of the keyboard, so no arm crosses the whole keyboard |
 
 Then, on its card: **⋯ → «⌨ Mark the keyboard in its drawing…»** and click
 the 4 corners of the keyboard. The app works out where each key is (full
 5-row keyboard or letters only); type in that window to check it. In use, the
 key you press lights up on the drawing and the paw goes to it. Optional in the
-pack (`rig.arm.shoulder`): a shoulder, and the app stretches the arm to the
+pack (`rig.arm / mouse_arm / arm_left`): a shoulder, and the app stretches the arm to the
 paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.

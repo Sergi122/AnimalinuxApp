@@ -143,6 +143,14 @@ TIPS = {
             N_("En «default» dibuja el cuerpo SIN esta pata, y el teclado con todas las teclas que quieras."),
         ],
     },
+    "paw_left": {
+        "titulo": N_("La otra mano tecleando (capa, opcional)"),
+        "frames": 2,
+        "tips": [
+            N_("Es la mano del mouse cuando lo suelta para las teclas de la mitad izquierda: así ningún brazo cruza todo el teclado."),
+            N_("Dibújala sobre el teclado (cuadro 1 arriba, cuadro 2 pulsando) y añade a «mouse» un 3.er cuadro con el mouse solo."),
+        ],
+    },
     "mouse": {
         "titulo": N_("La mano con el mouse (capa)"),
         "frames": 2,

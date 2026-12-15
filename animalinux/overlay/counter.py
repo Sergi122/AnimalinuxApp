@@ -56,6 +56,7 @@ class CounterMixin:
         if self._rig is not None and (self._rig is False or self._rig.get("key") == key):
             return self._rig
         paw = self._has_pose("paw")
+        pawl = self._has_pose("paw_left")
         mouse = self._has_pose("mouse")
         quad = _c.keyboard_quad(self.anim)
         if not (paw or mouse or quad):
@@ -78,18 +79,27 @@ class CounterMixin:
             "paw_at": [0.0, 0.0], "paw_to": [0.0, 0.0], "paw_down": 0.0, "paw_last": 0.0,
             "ms": [0.0, 0.0], "ms_down": False, "ms_last": 0.0,
             "tick": 0,
-            "arm": self._arm_setup(rig.get("arm")) if paw else None,
+            "arm": self._arm_setup(rig.get("arm"), "paw") if paw else None,
+            "marm": self._arm_setup(rig.get("mouse_arm"), "mouse") if mouse else None,
+            # segunda pata (opcional): la mano del mouse lo suelta para la mitad izquierda
+            "pawl": self._frames_for("paw_left") if pawl else None,
+            "tipl": self._paw_tip("paw_left") if pawl else (0.0, 0.0),
+            "arml": self._arm_setup(rig.get("arm_left"), "paw_left") if pawl else None,
+            "pl_on": False, "pl_at": [0.0, 0.0], "pl_to": [0.0, 0.0], "pl_down": 0.0, "pl_last": 0.0,
+            "split": (sum((b[0] + b[2]) / 2 for b in cells.values()) / len(cells)) if cells else 0.5,
         }
         self._rig_render()
         return self._rig
 
-    def _arm_setup(self, arm):
-        """Brazo opcional (rig["arm"] = {"shoulder": [x, y], "width": px}): la app
-        lo dibuja en píxeles del hombro a la muñeca, así la pata puede ir lejos
-        sin quedar flotando. Colores sacados de la propia pata."""
+    def _arm_setup(self, arm, layer="paw"):
+        """Brazo opcional (rig["arm"] para la pata, rig["mouse_arm"] para la mano
+        del mouse = {"shoulder": [x, y], "width": px, "wrist": [x, y]}): la app
+        lo dibuja en píxeles del hombro (fijo) a la muñeca (que se mueve con la
+        capa), así la mano no queda flotando ni el hombro se desliza. Colores
+        sacados de la propia capa."""
         if not arm or not arm.get("shoulder"):
             return None
-        files = sorted((Path(self._frames_dir) / "paw").glob("frame_*.png"))
+        files = sorted((Path(self._frames_dir) / layer).glob("frame_*.png"))
         if not files:
             return None
         try:
@@ -100,11 +110,25 @@ class CounterMixin:
         b = im.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox()
         if not b:
             return None
-        cols = [c for n, c in sorted(im.getcolors(1 << 16) or [], reverse=True) if c[3] > 200]
+        # colores del pelaje: de la pata que teclea (la capa del mouse tiene el
+        # mouse, que no es del color del brazo), o los que fijó el autor
+        src = im
+        pfiles = sorted((Path(self._frames_dir) / "paw").glob("frame_*.png"))
+        if layer != "paw" and pfiles:
+            try:
+                src = Image.open(str(pfiles[0])).convert("RGBA")
+            except Exception:  # noqa: BLE001
+                src = im
+        cols = [c for n, c in sorted(src.getcolors(1 << 16) or [], reverse=True) if c[3] > 200]
         if not cols:
             return None
         fill = cols[0]
         line = min(cols, key=lambda c: c[0] + c[1] + c[2])
+        if arm.get("color"):
+            try:
+                fill = tuple(int(v) for v in arm["color"][:3]) + (255,)
+            except (TypeError, ValueError):
+                pass
         if self._crop_box and self._orig_size:
             x0, y0, x1, y1 = self._crop_box
         else:
@@ -116,11 +140,10 @@ class CounterMixin:
                 "wrist": (wrist[0] - x0, wrist[1] - y0), "w": float(arm.get("width", 5)),
                 "fill": fill, "line": line, "cache": {}}
 
-    def _arm_tex(self, r):
-        a = r["arm"]
+    def _arm_tex(self, a, fx, fy):
         w, h = a["size"]
-        dx = round(r["paw_at"][0] * w)
-        dy = round(r["paw_at"][1] * h)
+        dx = round(fx * w)
+        dy = round(fy * h)
         tex = a["cache"].get((dx, dy))
         if tex is not None:
             return tex
@@ -164,13 +187,13 @@ class CounterMixin:
         fx1, fy1 = self._frac(b[2], b[3])
         return fx0, fy0, fx1, fy1
 
-    def _paw_tip(self):
+    def _paw_tip(self, layer="paw"):
         """Punta de la pata (fracción): el centro de abajo del dibujo del
         cuadro que pulsa (el 2.º si hay; si no, el 1.º), o la que marcó el autor."""
-        tip = (self.anim.get("rig") or {}).get("paw_tip")
+        tip = (self.anim.get("rig") or {}).get("paw_tip" if layer == "paw" else "paw_left_tip")
         if tip:
             return self._frac(*tip)
-        folder = Path(self._frames_dir) / "paw"
+        folder = Path(self._frames_dir) / layer
         files = sorted(folder.glob("frame_*.png"))
         if not files:
             return 0.5, 0.5
@@ -199,14 +222,27 @@ class CounterMixin:
             if box:
                 layers.append(("glow", GLOW) + tuple(box))
                 rings.append(("ring", RING) + tuple(box))
+        typing_left = bool(r["pawl"]) and r["pl_on"]
         if r["mouse"]:
-            fr = r["mouse"][1 if r["ms_down"] and len(r["mouse"]) > 1 else 0]
-            layers.append(("tex", fr, r["ms"][0] * r["range"][0], r["ms"][1] * r["range"][1]))
+            if typing_left:          # la mano está tecleando: el mouse solo (3.er cuadro si hay)
+                fr = r["mouse"][2] if len(r["mouse"]) > 2 else None
+            else:
+                fr = r["mouse"][1 if r["ms_down"] and len(r["mouse"]) > 1 else 0]
+            mx, my = r["ms"][0] * r["range"][0], r["ms"][1] * r["range"][1]
+            if r.get("marm") and not typing_left:
+                layers.append(("tex", self._arm_tex(r["marm"], mx, my), 0.0, 0.0))
+            if fr is not None:
+                layers.append(("tex", fr, mx, my))
+        if typing_left:
+            down = now < r["pl_down"] and len(r["pawl"]) > 1
+            if r.get("arml"):
+                layers.append(("tex", self._arm_tex(r["arml"], *r["pl_at"]), 0.0, 0.0))
+            layers.append(("tex", r["pawl"][1 if down else 0], r["pl_at"][0], r["pl_at"][1]))
         if r["paw"]:
             down = now < r["paw_down"] and len(r["paw"]) > 1
             fr = r["paw"][1 if down else 0]
             if r.get("arm"):
-                layers.append(("tex", self._arm_tex(r), 0.0, 0.0))
+                layers.append(("tex", self._arm_tex(r["arm"], *r["paw_at"]), 0.0, 0.0))
             layers.append(("tex", fr, r["paw_at"][0], r["paw_at"][1]))
         self._paintable.set_layers(layers + rings)
 
@@ -220,7 +256,15 @@ class CounterMixin:
         if not r:
             return False
         now = time.monotonic()
-        busy = bool(r["glows"]) or now < r["paw_down"]
+        busy = bool(r["glows"]) or now < r["paw_down"] or now < r["pl_down"]
+        if r["pl_on"]:
+            if now - r["pl_last"] > REST_S:
+                r["pl_on"] = False             # vuelve al mouse
+            else:
+                busy = True
+                for i in (0, 1):
+                    d = r["pl_to"][i] - r["pl_at"][i]
+                    r["pl_at"][i] = r["pl_to"][i] if abs(d) <= 0.002 else r["pl_at"][i] + d * 0.55
         # la pata vuelve a su sitio si dejas de teclear
         if r["paw"] and now - r["paw_last"] > REST_S:
             r["paw_to"] = [0.0, 0.0]
@@ -258,8 +302,18 @@ class CounterMixin:
         if box is not None:
             code_key = next((k for k, v in r["cells"].items() if v == box), code)
             r["glows"][code_key] = now + GLOW_S
+            cx, cy = (box[0] + box[2]) / 2, box[1] + (box[3] - box[1]) * PAW_AT
+            if r["pawl"] and cx < r["split"]:
+                to = [cx - r["tipl"][0], cy - r["tipl"][1]]
+                if not r["pl_on"]:
+                    r["pl_at"] = list(to)        # suelta el mouse y aparece en la tecla
+                r["pl_on"], r["pl_to"] = True, to
+                r["pl_down"] = r["pl_last"] = now
+                r["pl_down"] += PRESS_S
+                self._rig_render()
+                self._rig_wake()
+                return True
             if r["paw"]:
-                cx, cy = (box[0] + box[2]) / 2, box[1] + (box[3] - box[1]) * PAW_AT
                 r["paw_to"] = [cx - r["tip"][0], cy - r["tip"][1]]
         if r["paw"]:
             r["paw_down"] = now + PRESS_S
@@ -275,6 +329,7 @@ class CounterMixin:
         r["ms"][0] = max(-1.0, min(1.0, r["ms"][0] + dx / MOUSE_SPAN[0]))
         r["ms"][1] = max(-1.0, min(1.0, r["ms"][1] + dy / MOUSE_SPAN[1]))
         r["ms_last"] = time.monotonic()
+        r["pl_on"] = False                       # la mano vuelve al mouse
         self._rig_render()
         self._rig_wake()
 
@@ -292,6 +347,7 @@ class CounterMixin:
             return False
         r["ms_down"] = True
         r["ms_last"] = time.monotonic()
+        r["pl_on"] = False
         self._rig_render()
         return True
 

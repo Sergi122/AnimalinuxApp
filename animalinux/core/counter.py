@@ -19,6 +19,9 @@ lienzo y en su sitio de descanso,
   default     el cuerpo y el teclado (con todas las teclas que quiera)
   paw         (capa) la pata que teclea: cuadro 1 arriba, cuadro 2 pulsando
   mouse       (capa) la mano con el mouse: cuadro 1 normal, cuadro 2 apretando
+              (y, si hay «paw_left», cuadro 3: el mouse solo, sin la mano)
+  paw_left    (capa, opcional) esa misma mano tecleando: para las teclas de la
+              mitad izquierda suelta el mouse, y vuelve a él al moverlo o hacer clic
 
 y en la app marca las 4 esquinas de su teclado (anim["rig"]). La app sabe
 entonces dónde está cada tecla: ilumina la que pulsas EN el dibujo, lleva la
@@ -36,9 +39,9 @@ import json
 
 from ..i18n import N_, tr
 
-POSES = ("key", "key_left", "key_right", "click", "paw", "mouse")
-KEY_POSES = ("key", "key_left", "key_right", "paw")
-LAYERS = ("paw", "mouse")           # capas que la app mueve encima de «default»
+POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse")
+KEY_POSES = ("key", "key_left", "key_right", "paw", "paw_left")
+LAYERS = ("paw", "paw_left", "mouse")           # capas que la app mueve encima de «default»
 HISTORY_DAYS = 30
 
 COUNT_MODES = ("auto", "keys", "clicks", "both")
@@ -55,19 +58,20 @@ def resources(anim):
     Con «auto» (por defecto) lo deciden las poses que dibujó: key* → teclado,
     click → mouse. Si no tiene ninguna, cuenta las dos cosas igual."""
     want = anim.get("counter", "auto")
-    if want == "keys":
-        return {"keys"}
-    if want == "clicks":
-        return {"clicks"}
-    if want == "both":
-        return {"keys", "clicks"}
     poses = set(anim.get("poses", ())) - set(anim.get("disabled_poses", ()))
-    out = set()
-    if poses & set(KEY_POSES) or keyboard_quad(anim):
-        out.add("keys")
-    if "click" in poses or "mouse" in poses:
-        out.add("clicks")
-    out = out or {"keys", "clicks"}
+    if want == "keys":
+        out = {"keys"}
+    elif want == "clicks":
+        out = {"clicks"}
+    elif want == "both":
+        out = {"keys", "clicks"}
+    else:
+        out = set()
+        if poses & set(KEY_POSES) or keyboard_quad(anim):
+            out.add("keys")
+        if "click" in poses or "mouse" in poses:
+            out.add("clicks")
+        out = out or {"keys", "clicks"}
     if "mouse" in poses and "clicks" in out:
         out.add("move")                 # la mano sigue a tu mouse
     return out
@@ -296,6 +300,13 @@ LAYOUTS = {
         [(29, 1.25), (125, 1.25), (56, 1.25), (57, 6.25), (100, 1.25), (126, 1.25),
          (127, 1.25), (97, 1.25)],
     ],
+    "compact": [   # compacto de 5 filas: números, letras (con Ñ), y la fila del espacio
+        [(c, 1) for c in range(2, 12)] + [(14, 1)],
+        [(c, 1) for c in range(16, 26)] + [(28, 1)],
+        [(None, 0.25)] + [(c, 1) for c in range(30, 40)],
+        [(42, 1)] + [(c, 1) for c in range(44, 53)],
+        [(29, 1.5), (56, 1.5), (57, 5), (100, 1.5), (97, 1.5)],
+    ],
     "letters": [   # solo letras y espacio (teclados pequeños)
         [(c, 1) for c in range(16, 26)],
         [(None, 0.25)] + [(c, 1) for c in range(30, 40)],
@@ -303,7 +314,9 @@ LAYOUTS = {
         [(None, 2.5), (57, 5)],
     ],
 }
-LAYOUT_LABELS = {"60": N_("Teclado completo (5 filas)"), "letters": N_("Solo letras y espacio")}
+LAYOUT_LABELS = {"60": N_("Teclado completo (5 filas)"),
+                 "compact": N_("Compacto: números, letras y espacio"),
+                 "letters": N_("Solo letras y espacio")}
 # teclas que no están dibujadas: se iluminan en la más parecida
 ALIAS = {1: 41, 111: 14, 110: 14, 102: 14, 107: 28, 104: 14, 109: 28,
          **{59 + i: 2 + i for i in range(10)}, 87: 12, 88: 13,        # F1-F12 → fila de números
@@ -361,7 +374,13 @@ def key_cell(cells, code, layout="60"):
     """Caja de una tecla, o de la más parecida si no está dibujada (F1, flechas…)."""
     if code in cells:
         return cells[code]
-    alias = (LETTERS_ALIAS if layout == "letters" else ALIAS).get(code)
-    if alias in cells:
-        return cells[alias]
+    tables = (LETTERS_ALIAS,) if layout == "letters" else (ALIAS, LETTERS_ALIAS)
+    for _ in range(2):                       # alias de un alias (F1 → 2 → …)
+        for t in tables:
+            alias = t.get(code)
+            if alias in cells:
+                return cells[alias]
+        code = next((t[code] for t in tables if code in t), None)
+        if code is None:
+            break
     return None

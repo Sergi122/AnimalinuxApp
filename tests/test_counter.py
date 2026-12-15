@@ -494,3 +494,25 @@ def test_mouse_hand_follows_moves_and_presses(tmp_path):
     assert [l for l in o._paintable.layers if l[1] == "mouse1"]
     o.counter_release(1)
     assert [l for l in o._paintable.layers if l[1] == "mouse0"]
+
+
+def test_mouse_layer_moves_with_any_count_mode():
+    for mode in ("auto", "both", "clicks"):
+        a = {"poses": ["default", "paw", "mouse"], "counter": mode}
+        assert "move" in counter.resources(a), mode
+    assert "move" not in counter.resources({"poses": ["default", "mouse"], "counter": "keys"})
+
+
+def test_mouse_hand_types_the_left_half_and_goes_back(tmp_path):
+    o = _rig_pet(tmp_path, ("default", "paw", "paw_left", "mouse"))
+    o._rig_setup()
+    o.counter_hit("key", -1, "Q", 16)                        # Q: izquierda → la mano del mouse
+    r = o._rig
+    assert r["pl_on"] and r["paw_to"] == [0.0, 0.0]
+    texs = [l[1] for l in o._paintable.layers if l[0] == "tex"]
+    assert "paw_left1" in texs and "mouse0" not in texs      # soltó el mouse
+    o.counter_hit("key", 1, "P", 25)                         # P: la otra pata
+    assert r["paw_to"] != [0.0, 0.0]
+    o.counter_move(30, 0)                                    # mueves el mouse: vuelve a él
+    assert not r["pl_on"]
+    assert "mouse0" in [l[1] for l in o._paintable.layers if l[0] == "tex"]

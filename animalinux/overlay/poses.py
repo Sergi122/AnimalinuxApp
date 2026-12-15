@@ -16,7 +16,7 @@ from gi.repository import Gdk, GLib
 from .live_animation import MANDATORY_POSES
 
 PRELOAD = ("idle", "walk", "jump",   # se cargan en segundo plano tras arrancar
-           "key", "key_left", "key_right", "click")   # (las del Contador: al instante)
+           "key", "key_left", "key_right", "click", "paw", "paw_left", "mouse")   # (Contador: al instante)
 
 
 class PoseLoaderMixin:
