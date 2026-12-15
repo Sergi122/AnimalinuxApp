@@ -386,6 +386,7 @@ def test_paw_and_mouse_layers_ask_for_the_right_resources():
     assert counter.detect_mode(["default", "paw", "mouse"]) == "counter"
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="evdev es solo de Linux")
 def test_evdev_reader_moves_and_releases(tmp_path, monkeypatch):
     fifo = tmp_path / "event98"
     os.mkfifo(fifo)
