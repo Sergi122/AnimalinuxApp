@@ -101,6 +101,33 @@ Al usarla, la tecla que pulsas se ilumina en el dibujo y la pata va hasta ella.
 Opcional en el pack (`rig.arm / mouse_arm / arm_left`): un hombro, y la app estira el brazo
 hasta la pata. Ejemplo completo: `python tools/pets/keycat.py --pack gato.alpack`.
 
+### Un dibujo por tecla, mouse o tableta de dibujo
+
+- **`keys/`**: un dibujo por tecla, en el mismo lienzo, con la pata pulsando
+  esa tecla (y la tecla ya pintada). Los nombres son los de BongoCat:
+  `KeyQ.png`, `Num1.png`, `Space.png`, `Enter.png`, `UpArrow.png`… Mientras se
+  ve, se oculta la pata en reposo (`paw`). Las teclas sin dibujo usan el de la
+  más parecida.
+- **La otra mano** puede usar el mouse o una tableta de dibujo. Si la mascota
+  trae las dos, en el panel se elige **Usa: Teclado y mouse / Teclado y
+  tableta de dibujo**; si trae una sola, esa.
+  - Mouse: capas `mouse` (normal / clic izquierdo / clic derecho) y
+    `mousepad` (la alfombrilla, opcional).
+  - Tableta: capas `pen` (la mano con la pluma: normal / apretando) y
+    `tablet`, más en `rig`: `tablet` (las 4 esquinas de la zona donde dibuja),
+    `pen_tip` (la punta de la pluma) y `buttons` (`{"1": [x0,y0,x1,y1],
+    "3": […]}`, se encienden con cada botón). Lo que mueves con el mouse se
+    dibuja en la tableta y se va borrando solo.
+- El cartel cuenta teclas y clics, y mientras tecleas, las **teclas por
+  segundo**.
+
+### Modelos de BongoCat
+
+Importa la carpeta de un modelo de [BongoCat](https://github.com/ayangweb/BongoCat)
+(la que tiene `resources/cover.png` y `resources/left-keys/`) con **Importar
+carpeta**, o la carpeta `models` entera (uno por modelo). Se usan su dibujo y
+sus teclas; el cuerpo es Live2D y queda quieto.
+
 ## Si la molestas mucho, se va
 
 Varios clics seguidos la enojan (y con 4 te agarra el mouse). Con muchísimos

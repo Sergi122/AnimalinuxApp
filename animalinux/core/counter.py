@@ -45,9 +45,35 @@ import json
 
 from ..i18n import N_, tr
 
-POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse")
+POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
+         "pen", "mousepad", "tablet")
 KEY_POSES = ("key", "key_left", "key_right", "paw", "paw_left")
-LAYERS = ("paw", "paw_left", "mouse")           # capas que la app mueve encima de «default»
+LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet")   # capas encima de «default»
+
+# ── la otra mano: mouse o tableta de dibujo ──────────────────────────────────
+# Una mascota puede traer las dos (capas «mouse»+«mousepad» y «pen»+«tablet»
+# con rig["tablet"]); el usuario elige en el panel. Si trae solo una, esa.
+DEVICES = ("mouse", "tablet")
+DEVICE_LABELS = {"mouse": N_("Teclado y mouse"), "tablet": N_("Teclado y tableta de dibujo")}
+
+
+def devices(anim):
+    poses = set(anim.get("poses") or ())
+    out = []
+    if "mouse" in poses:
+        out.append("mouse")
+    if "pen" in poses and keyboard_quad({"rig": {"keyboard": (anim.get("rig") or {}).get("tablet")}}):
+        out.append("tablet")
+    return out
+
+
+def device(anim):
+    """La que está elegida (o la primera que tenga)."""
+    have = devices(anim)
+    want = anim.get("device")
+    if want in have:
+        return want
+    return have[0] if have else None
 HISTORY_DAYS = 30
 
 COUNT_MODES = ("auto", "keys", "clicks", "both")
@@ -75,10 +101,10 @@ def resources(anim):
         out = set()
         if poses & set(KEY_POSES) or keyboard_quad(anim) or anim.get("key_images"):
             out.add("keys")
-        if "click" in poses or "mouse" in poses:
+        if "click" in poses or "mouse" in poses or "pen" in poses:
             out.add("clicks")
         out = out or {"keys", "clicks"}
-    if "mouse" in poses and "clicks" in out:
+    if ("mouse" in poses or "pen" in poses) and "clicks" in out:
         out.add("move")                 # la mano sigue a tu mouse
     return out
 
@@ -91,7 +117,7 @@ def missing(anim):
     need = []
     if "keys" in res and not poses & set(KEY_POSES) and not anim.get("key_images"):
         need.append("key")
-    if "clicks" in res and not poses & {"click", "mouse"}:
+    if "clicks" in res and not poses & {"click", "mouse", "pen"}:
         need.append("click")
     if not need:
         if "paw" in poses and not keyboard_quad(anim) and not anim.get("key_images"):

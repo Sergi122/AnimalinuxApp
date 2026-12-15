@@ -11,7 +11,7 @@ from .i18n import N_, tr
 
 GUIDED_ORDER = ["default", "idle", "walk", "greet", "jump", "angry", "grab"]
 # mascota «Contador» (ver core/counter.py): quieta + pulsar tecla + clic
-COUNTER_ORDER = ["default", "paw", "mouse"]
+COUNTER_ORDER = ["default", "paw", "mouse"]     # las demás capas son opcionales
 
 # Consejos generales que aplican a cualquier pose (se muestran al principio)
 GENERAL_TIPS = [
@@ -158,7 +158,27 @@ TIPS = {
             N_("Dibuja la mano agarrando el mouse, en el mismo lienzo y en su sitio; lo demás, transparente."),
             N_("Cuadro 1: normal. Cuadro 2: apretando el botón (se ve mientras mantienes el clic)."),
             N_("La app la mueve cuando mueves tu mouse; deja algo de espacio libre alrededor."),
+            N_("Cuadro 3 (opcional): apretando el botón derecho."),
         ],
+    },
+    "mousepad": {
+        "titulo": N_("La alfombrilla del mouse (capa, opcional)"),
+        "frames": 1,
+        "tips": [N_("Solo la alfombrilla, sobre la mesa y en su sitio: se ve cuando eliges «Teclado y mouse».")],
+    },
+    "pen": {
+        "titulo": N_("La mano con la pluma (capa, para la tableta)"),
+        "frames": 2,
+        "tips": [
+            N_("Dibuja la mano con la pluma; la punta, en el centro de la tableta."),
+            N_("Cuadro 1: normal. Cuadro 2: apretando (cuando haces clic)."),
+            N_("Lo que mueves con el mouse, la app lo dibuja en la tableta (rig «tablet» y «pen_tip»)."),
+        ],
+    },
+    "tablet": {
+        "titulo": N_("La tableta de dibujo (capa, opcional)"),
+        "frames": 1,
+        "tips": [N_("Solo la tableta, sobre la mesa y en su sitio: se ve cuando eliges «Teclado y tableta de dibujo».")],
     },
 }
 

@@ -36,6 +36,11 @@ PAW_AT = 0.2             # la punta de la pata apoya arriba de la tecla: la letr
 MOUSE_SPAN = (1400.0, 800.0)  # cuentas de ratón ≈ una pantalla: la mano va donde está tu cursor
 TICK_MS = 16
 KEY_HOLD_S = 0.16        # cuánto se ve el dibujo de la tecla pulsada
+TRAIL_S = 1.8            # cuánto tarda en borrarse lo que dibuja en la tableta
+TRAIL_RGB = (0.35, 0.95, 1.0)
+TRAIL_W = 0.006          # grosor del trazo (fracción del ancho)
+BTN_GLOW = (0.45, 0.95, 1.0, 0.75)
+KPS_WINDOW = 2.0         # teclas por segundo: las de los últimos 2 s
 
 
 class CounterMixin:
@@ -53,12 +58,16 @@ class CounterMixin:
     def _rig_setup(self):
         """Prepara lo que hace falta para las capas (una vez, o si cambió rig)."""
         from ..core import counter as _c
-        key = json.dumps(self.anim.get("rig") or {}, sort_keys=True)
+        dev = _c.device(self.anim)
+        key = json.dumps([self.anim.get("rig") or {}, dev], sort_keys=True)
         if self._rig is not None and (self._rig is False or self._rig.get("key") == key):
             return self._rig
         paw = self._has_pose("paw")
         pawl = self._has_pose("paw_left")
-        mouse = self._has_pose("mouse")
+        hand = "pen" if dev == "tablet" else "mouse"     # la otra mano: pluma o mouse
+        mouse = dev is not None and self._has_pose(hand)
+        under = ("tablet" if dev == "tablet" else "mousepad")
+        under = self._frames_for(under)[0] if dev is not None and self._has_pose(under) else None
         quad = _c.keyboard_quad(self.anim)
         kdir = Path(self._frames_dir) / _c.KEYS_DIR
         knames = {f.stem: f for f in kdir.glob("*.png")} if kdir.is_dir() else {}
@@ -75,7 +84,8 @@ class CounterMixin:
         self._rig = {
             "key": key, "layout": layout, "cells": cells,
             "paw": self._frames_for("paw") if paw else None,
-            "mouse": self._frames_for("mouse") if mouse else None,
+            "mouse": self._frames_for(hand) if mouse else None,
+            "under": under,           # alfombrilla o tableta, debajo de la mano
             "tip": self._paw_tip() if paw else (0.0, 0.0),
             "range": (rng[0] / ow, rng[1] / oh),
             "glows": {},            # código → hasta cuándo
@@ -83,7 +93,7 @@ class CounterMixin:
             "ms": [0.0, 0.0], "ms_down": False, "ms_last": 0.0,
             "tick": 0,
             "arm": self._arm_setup(rig.get("arm"), "paw") if paw else None,
-            "marm": self._arm_setup(rig.get("mouse_arm"), "mouse") if mouse else None,
+            "marm": self._arm_setup(rig.get("mouse_arm"), hand) if mouse else None,
             # segunda pata (opcional): la mano del mouse lo suelta para la mitad izquierda
             "pawl": self._frames_for("paw_left") if pawl else None,
             "tipl": self._paw_tip("paw_left") if pawl else (0.0, 0.0),
@@ -92,6 +102,16 @@ class CounterMixin:
             "split": (sum((b[0] + b[2]) / 2 for b in cells.values()) / len(cells)) if cells else 0.5,
             # un dibujo por tecla (carpeta keys/): se cargan al usarlos
             "kfiles": knames, "ktex": {}, "kshow": None, "kuntil": 0.0,
+            # tableta (opcional): la pluma dibuja donde mueves el mouse
+            "tablet": ([self._frac(*p) for p in rig["tablet"]]
+                       if dev == "tablet" and _quad_ok(rig.get("tablet")) else None),
+            "pen_tip": self._frac(*rig["pen_tip"]) if _pt_ok(rig.get("pen_tip")) else None,
+            "trail": [],            # (instante, x, y, apretando)
+            # botones dibujados que se encienden con cada botón del mouse
+            "btns": {int(k): self._frac_box(v) for k, v in (rig.get("buttons") or {}).items()
+                     if dev == "tablet" and str(k) in ("1", "2", "3") and _box_ok(v)},
+            "ms_btn": 1,
+            "btn_down": set(),
         }
         self._rig_render()
         return self._rig
@@ -230,6 +250,8 @@ class CounterMixin:
         now = time.monotonic()
         layers = []
         rings = []
+        if r.get("under") is not None:
+            layers.append(("tex", r["under"], 0.0, 0.0))
         for code, until in list(r["glows"].items()):
             if until < now:
                 del r["glows"][code]
@@ -244,8 +266,26 @@ class CounterMixin:
             if typing_left:          # la mano está tecleando: el mouse solo (3.er cuadro si hay)
                 fr = r["mouse"][2] if len(r["mouse"]) > 2 else None
             else:
-                fr = r["mouse"][1 if r["ms_down"] and len(r["mouse"]) > 1 else 0]
+                i = 0
+                if r["ms_down"]:
+                    # 2.º cuadro: clic izquierdo; 3.º (si hay y no es la mano suelta): derecho
+                    i = 2 if (r["ms_btn"] == 3 and len(r["mouse"]) > 2 and not r["pawl"]) else 1
+                fr = r["mouse"][min(i, len(r["mouse"]) - 1)]
             mx, my = r["ms"][0] * r["range"][0], r["ms"][1] * r["range"][1]
+            if r["tablet"]:
+                px, py = self._pen_at()
+                tip = r["pen_tip"] or (0.0, 0.0)
+                mx, my = px - tip[0], py - tip[1]
+                pts = []
+                for t, x, y, down in r["trail"]:
+                    a = 1.0 - (now - t) / TRAIL_S
+                    pts.append((x, y, max(0.0, a), 1.8 if down else 1.0))
+                if len(pts) > 1:
+                    layers.append(("trail", TRAIL_RGB, TRAIL_W, pts))
+            for b in r["btn_down"]:
+                box = r["btns"].get(b)
+                if box:
+                    layers.append(("glow", BTN_GLOW) + tuple(box))
             if r.get("marm") and not typing_left:
                 layers.append(("tex", self._arm_tex(r["marm"], mx, my), 0.0, 0.0))
             if fr is not None:
@@ -302,6 +342,10 @@ class CounterMixin:
         if r["paw"] and r["paw_at"] != [0.0, 0.0]:
             busy = True                       # aún espera para volver
         # el mouse se queda donde lo dejas (como tu cursor); topa en los bordes
+        if r["trail"]:
+            while r["trail"] and now - r["trail"][0][0] > TRAIL_S:
+                r["trail"].pop(0)
+            busy = busy or bool(r["trail"])
         self._rig_render()
         if not busy:
             r["tick"] = 0
@@ -359,24 +403,52 @@ class CounterMixin:
         r["ms"][0] = max(-1.0, min(1.0, r["ms"][0] + dx / MOUSE_SPAN[0]))
         r["ms"][1] = max(-1.0, min(1.0, r["ms"][1] + dy / MOUSE_SPAN[1]))
         r["ms_last"] = time.monotonic()
+        if r["tablet"]:
+            self._pen_dot(r["ms_last"])
         r["pl_on"] = False                       # la mano vuelve al mouse
         self._rig_render()
         self._rig_wake()
 
+    def _pen_at(self):
+        """Dónde está la punta de la pluma: tu cursor llevado a la tableta."""
+        from ..core import counter as _c
+        r = self._rig
+        return _c._lerp_quad(r["tablet"], (r["ms"][0] + 1) / 2, (r["ms"][1] + 1) / 2)
+
+    def _pen_dot(self, now):
+        r = self._rig
+        x, y = self._pen_at()
+        tr = r["trail"]
+        if tr and abs(tr[-1][1] - x) + abs(tr[-1][2] - y) < 0.0015 and tr[-1][3] == r["ms_down"]:
+            tr[-1] = (now, x, y, r["ms_down"])
+            return
+        tr.append((now, x, y, r["ms_down"]))
+        if len(tr) > 600:
+            del tr[0]
+
     def counter_release(self, button=1):
         r = self._rig
-        if r and r["mouse"] and r["ms_down"]:
+        if r and button in r["btn_down"]:
+            r["btn_down"].discard(button)
+            self._rig_render()
+        if r and r["mouse"] and r["ms_down"] and not r["btn_down"]:
             r["ms_down"] = False
             r["ms_last"] = time.monotonic()
             self._rig_render()
             self._rig_wake()
 
-    def _rig_click(self):
+    def _rig_click(self, button=1):
         r = self._rig_setup()
         if not r or not r["mouse"]:
             return False
         r["ms_down"] = True
         r["ms_last"] = time.monotonic()
+        if button in (1, 2, 3):
+            r["btn_down"].add(button)
+            r["ms_btn"] = button
+        if r["tablet"]:
+            self._pen_dot(r["ms_last"])
+            self._rig_wake()
         r["pl_on"] = False
         self._rig_render()
         return True
@@ -411,7 +483,9 @@ class CounterMixin:
         if self._paused or self._dragging or getattr(self, "_leaving", False):
             return
         rigged = (self._rig_key(code) if kind == "key" else
-                  self._rig_click() if kind == "click" else False)
+                  self._rig_click(code or 1) if kind == "click" else False)
+        if kind == "key":
+            self._kps_note()
         if rigged and kind == "key" and self._rig.get("cells"):
             label = None                        # la tecla ya se ve en el teclado dibujado
         if label and self.anim.get("show_key", True):
@@ -465,10 +539,39 @@ class CounterMixin:
         return True
 
     # ── el cartelito ─────────────────────────────────────────────────────
+    _kps = None
+    _kps_id = 0
+
+    def _kps_note(self):
+        """Teclas por segundo, como el KPS de los videos."""
+        now = time.monotonic()
+        if self._kps is None:
+            self._kps = []
+        self._kps.append(now)
+        if not self._kps_id:
+            self._kps_id = GLib.timeout_add(250, self._kps_tick)
+
+    def _kps_value(self):
+        now = time.monotonic()
+        k = [t for t in (self._kps or []) if now - t <= KPS_WINDOW]
+        self._kps = k
+        return len(k) / KPS_WINDOW
+
+    def _kps_tick(self):
+        self.counter_show(*self._counter_vals)
+        if not self._kps:
+            self._kps_id = 0
+            return False
+        return True
+
     def counter_show(self, keys, clicks):
         from ..core import counter as _c
         self._counter_vals = (keys, clicks)
         text = _c.sign_text(_c.resources(self.anim), keys, clicks)
+        if self.anim.get("kps", True) and "keys" in _c.resources(self.anim):
+            kps = self._kps_value()
+            if kps > 0:
+                text += "  ·  %.1f/s" % kps
         if text != self._counter_text:
             self._counter_text = text
             self._counter_render()
@@ -499,3 +602,19 @@ class CounterMixin:
         self._sign_bubble = None
         if self._say_bubble is None:
             self._show_bubble(None)
+
+
+def _pt_ok(p):
+    try:
+        x, y = p
+        return isinstance(x, (int, float)) and isinstance(y, (int, float))
+    except (TypeError, ValueError):
+        return False
+
+
+def _quad_ok(q):
+    return isinstance(q, (list, tuple)) and len(q) == 4 and all(_pt_ok(p) for p in q)
+
+
+def _box_ok(b):
+    return isinstance(b, (list, tuple)) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b)

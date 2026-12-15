@@ -262,6 +262,7 @@ def _counter_pet(poses):
     o._gif_bop = lambda k, s: o.bops.append(s)
     o._counter_render = lambda: None
     o._rig = False                           # sin capas: el comportamiento de siempre
+    o._kps_note = lambda: None
     for name in ("counter_hit", "_counter_pose", "_counter_tick", "_rig_key", "_rig_click",
                  "_rig_setup"):
         setattr(o, name, types.MethodType(getattr(CounterMixin, name), o))
@@ -445,7 +446,7 @@ def _rig_pet(tmp_path, poses=("default", "paw", "mouse")):
         mode="counter", _pose="default", _index=0, _paused=False, _dragging=False,
         _paintable=_LPaint(), _rig=None, _crop_box=None, _orig_size=None, _base_size=(100, 50),
         _frames_dir=str(tmp_path), _hit_next=None, _hit_at=None, _space_alt=1,
-        _counter_key=None, _counter_key_id=0, bops=[],
+        _counter_key=None, _counter_key_id=0, bops=[], _kps=None, _kps_id=-1,
         anim={"poses": list(poses), "rig": {"keyboard": [[0, 30], [100, 30], [100, 50], [0, 50]]}})
     frames = {p: [f"{p}{i}" for i in range(2)] for p in poses}
     o._frames_for = lambda p: frames.get(p) or frames["default"]
@@ -454,7 +455,8 @@ def _rig_pet(tmp_path, poses=("default", "paw", "mouse")):
     o._gif_bop = lambda k, s: o.bops.append(s)
     o._counter_render = lambda: None
     for name in dir(CounterMixin):
-        if name.startswith(("_rig", "_frac", "_paw", "_orig", "_arm", "counter_", "_counter")):
+        if name.startswith(("_rig", "_frac", "_paw", "_orig", "_arm", "counter_", "_counter",
+                            "_kps", "_pen")):
             attr = getattr(CounterMixin, name)
             if callable(attr):
                 setattr(o, name, types.MethodType(attr, o))
@@ -566,3 +568,65 @@ def test_pack_keeps_one_drawing_per_key(tmp_path, monkeypatch):
     out = pack.export_pack(lib, aid, tmp_path / "out.alpack")
     with zipfile.ZipFile(out) as z:
         assert {"keys/KeyQ.png", "keys/Space.png"} <= set(z.namelist())
+
+
+
+def test_tablet_draws_where_the_mouse_goes_and_buttons_light(tmp_path):
+    o = _rig_pet(tmp_path, ("default", "paw", "mouse", "pen", "tablet"))
+    o.anim["device"] = "tablet"
+    o.anim["rig"].update({"tablet": [[10, 10], [40, 10], [40, 30], [10, 30]], "pen_tip": [20, 20],
+                          "buttons": {"1": [42, 10, 46, 14], "3": [42, 16, 46, 20]}})
+    o._rig = None
+    o._rig_setup()
+    o.counter_move(0, 0)
+    o.counter_move(700, 0)                       # media pantalla a la derecha
+    o.counter_move(0, 400)
+    r = o._rig
+    assert len(r["trail"]) >= 2
+    x, y = r["trail"][-1][1:3]
+    assert abs(x - 0.325) < 0.01 and abs(y - 0.5) < 0.02      # (32.5, 25) de 100×50
+    kinds = [l[0] for l in o._paintable.layers]
+    assert "trail" in kinds
+    o.counter_hit("click", 0, None, 3)
+    assert any(l[0] == "glow" and abs(l[2] - 0.42) < 1e-6 and abs(l[3] - 0.32) < 1e-6
+               for l in o._paintable.layers)
+    o.counter_release(3)
+    assert not any(l[0] == "glow" for l in o._paintable.layers)
+
+
+
+def test_devices_offered_only_when_the_pet_has_them():
+    rig = {"tablet": [[0, 0], [10, 0], [10, 10], [0, 10]]}
+    assert counter.devices({"poses": ["default", "mouse"]}) == ["mouse"]
+    assert counter.devices({"poses": ["default", "pen"], "rig": rig}) == ["tablet"]
+    both = {"poses": ["default", "mouse", "pen"], "rig": rig}
+    assert counter.devices(both) == ["mouse", "tablet"]
+    assert counter.device(both) == "mouse"
+    assert counter.device(dict(both, device="tablet")) == "tablet"
+    assert counter.device({"poses": ["default", "pen"]}) is None      # pluma sin tableta marcada
+
+
+def test_import_bongocat_models_folder(tmp_path, monkeypatch):
+    from PIL import Image
+    from animalinux import paths, folderimport
+    from animalinux.core.library import Library
+    monkeypatch.setattr(paths, "ANIMATIONS_DIR", tmp_path / "anims")
+    monkeypatch.setattr(paths, "LIBRARY_FILE", tmp_path / "lib.json")
+    root = tmp_path / "models"
+    for m, keys in (("standard", {"left-keys": ["KeyQ", "Space"]}),
+                    ("keyboard", {"left-keys": ["KeyA"], "right-keys": ["UpArrow"]})):
+        res = root / m / "resources"
+        for kd, names in keys.items():
+            (res / kd).mkdir(parents=True)
+            for n in names:
+                Image.new("RGBA", (61, 35), (0, 200, 255, 255)).save(res / kd / f"{n}.png")
+        Image.new("RGBA", (61, 35), (255, 255, 255, 255)).save(res / "cover.png")
+        (root / m / "cat.model3.json").write_text("{}")
+    lib = Library()
+    aid, probs = folderimport.import_folder(lib, root)
+    assert len(lib.animations) == 2 and "_general" in probs
+    kb = next(a for a in lib.animations.values() if a["name"].endswith("keyboard"))
+    assert kb["mode"] == "counter" and sorted(kb["key_images"]) == ["KeyA", "UpArrow"]
+    assert counter.resources(kb) == {"keys"} and counter.missing(kb) is None
+    assert (paths.ANIMATIONS_DIR / kb["id"] / "keys" / "UpArrow.png").is_file()
+    assert counter.key_image(103, set(kb["key_images"])) == "UpArrow"

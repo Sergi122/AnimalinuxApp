@@ -99,3 +99,29 @@ the 4 corners of the keyboard. The app works out where each key is (full
 key you press lights up on the drawing and the paw goes to it. Optional in the
 pack (`rig.arm / mouse_arm / arm_left`): a shoulder, and the app stretches the arm to the
 paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.
+
+### One drawing per key, mouse or drawing tablet
+
+- **`keys/`**: one drawing per key, on the same canvas, with the paw pressing
+  that key (and the key already painted). The names are BongoCat's:
+  `KeyQ.png`, `Num1.png`, `Space.png`, `Enter.png`, `UpArrow.png`… While it
+  shows, the resting paw (`paw`) is hidden. Keys with no drawing use the
+  closest one.
+- **The other hand** can use a mouse or a drawing tablet. If the pet has both,
+  pick **Uses: Keyboard and mouse / Keyboard and drawing tablet** in the
+  panel; if it has one, that one.
+  - Mouse: layers `mouse` (normal / left click / right click) and `mousepad`
+    (optional).
+  - Tablet: layers `pen` (the hand with the pen: normal / pressing) and
+    `tablet`, plus in `rig`: `tablet` (the 4 corners of the drawing area),
+    `pen_tip` (the pen tip) and `buttons` (`{"1": [x0,y0,x1,y1], "3": […]}`,
+    lit by each button). Whatever you move with the mouse is drawn on the
+    tablet and fades away.
+- The sign counts keys and clicks and, while you type, **keys per second**.
+
+### BongoCat models
+
+Import a [BongoCat](https://github.com/ayangweb/BongoCat) model folder (the one
+with `resources/cover.png` and `resources/left-keys/`) with **Import folder**,
+or the whole `models` folder (one pet per model). Its drawing and keys are
+used; the body is Live2D and stays still.

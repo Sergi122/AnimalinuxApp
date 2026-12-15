@@ -905,6 +905,23 @@ class ControlWindow(Gtk.ApplicationWindow):
         dd.connect("notify::selected", changed)
         row.append(dd)
         outer.append(row)
+        devs = _counter.devices(anim)
+        if len(devs) > 1:          # trae mouse Y tableta: que el usuario elija
+            drow = Gtk.Box(spacing=8)
+            dl = Gtk.Label(label=tr("Usa:"), xalign=0)
+            dl.add_css_class("dim-label")
+            drow.append(dl)
+            ddd = Gtk.DropDown.new_from_strings([tr(_counter.DEVICE_LABELS[d]) for d in devs])
+            ddd.set_selected(devs.index(_counter.device(anim)))
+            ddd.set_tooltip_text(tr("Con la tableta, lo que mueves con el mouse lo dibuja "
+                                    "en su tableta."))
+
+            def dev_changed(d, _p):
+                self.app.library.update(aid, device=devs[d.get_selected()])
+                self.app.reload_mascot(aid)
+            ddd.connect("notify::selected", dev_changed)
+            drow.append(ddd)
+            outer.append(drow)
         chk = Gtk.CheckButton(label=tr("Mostrar un instante la tecla que pulsas"))
         chk.set_active(bool(anim.get("show_key", True)))
 

@@ -31,7 +31,8 @@ from .core import image_processor as importer
 
 KNOWN_POSES = ["default", "idle", "walk", "greet", "kiss", "jump", "angry",
                "grab", "fall", "sleep", "dance", "tired", "worried", "surprised",
-               "stretch", "key", "key_left", "key_right", "click", "paw", "paw_left", "mouse"]
+               "stretch", "key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
+               "pen", "mousepad", "tablet"]
 IMG_EXT = (".png", ".webp", ".gif", ".jpg", ".jpeg", ".apng")
 
 
@@ -106,6 +107,14 @@ def import_folder(library, folder, fps=8, name=None):
         problemas = {}
         if len(pets) > 1:
             problemas["_general"] = [tr("Pack Shimeji: se importaron {n} mascotas ({nombres}).",
+                                        n=len(pets), nombres=", ".join(n for _, n in pets))]
+        return pets[0][0], problemas
+    from . import bongocat
+    if bongocat.is_bongocat(folder):
+        pets = bongocat.import_bongocat(library, folder, fps=fps, name=name)
+        problemas = {}
+        if len(pets) > 1:
+            problemas["_general"] = [tr("Modelos de BongoCat: se importaron {n} mascotas ({nombres}).",
                                         n=len(pets), nombres=", ".join(n for _, n in pets))]
         return pets[0][0], problemas
     poses = scan_folder(folder)

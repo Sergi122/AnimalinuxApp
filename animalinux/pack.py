@@ -76,6 +76,8 @@ def export_pack(library, anim_id, dest_path):
         meta["show_key"] = bool(anim.get("show_key", True))
         if anim.get("rig"):
             meta["rig"] = anim["rig"]           # el teclado marcado, el brazo…
+        if anim.get("device"):
+            meta["device"] = anim["device"]
 
     with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
@@ -162,6 +164,8 @@ def import_pack(library, pack_path):
             extra["rig"] = _clean_rig(meta["rig"])
         if key_images:
             extra["key_images"] = key_images
+        if meta.get("device") in _counter.DEVICES:
+            extra["device"] = meta["device"]
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
                    poses=poses, mode=mode, **extra)
@@ -280,6 +284,22 @@ def _clean_rig(rig):
         out["keyboard"] = [pt(p) for p in kb]
     if rig.get("layout") in _counter.LAYOUTS:
         out["layout"] = rig["layout"]
+    tab = rig.get("tablet")
+    if isinstance(tab, list) and len(tab) == 4 and all(pt(p) for p in tab):
+        out["tablet"] = [pt(p) for p in tab]
+    if pt(rig.get("pen_tip")):
+        out["pen_tip"] = pt(rig["pen_tip"])
+    btns = rig.get("buttons")
+    if isinstance(btns, dict):
+        bb = {}
+        for k, v in btns.items():
+            if str(k) in ("1", "2", "3") and isinstance(v, list) and len(v) == 4:
+                try:
+                    bb[str(k)] = [float(x) for x in v]
+                except (TypeError, ValueError):
+                    pass
+        if bb:
+            out["buttons"] = bb
     if pt(rig.get("mouse_range")):
         out["mouse_range"] = pt(rig["mouse_range"])
     if pt(rig.get("paw_tip")):

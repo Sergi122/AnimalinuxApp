@@ -7,6 +7,8 @@ mouse. Todo en fracciones del cuadro, así vale a cualquier escala.
   ("glow", (r, g, b, a), x0, y0, x1, y1)   una tecla encendida (caja redondeada)
   ("ring", (r, g, b, a), x0, y0, x1, y1)   su contorno, ENCIMA de la pata: así
                                            se ve qué tecla es aunque la tape
+  ("trail", (r, g, b), ancho, puntos)      el trazo de la pluma en la tableta:
+                                           puntos = [(x, y, opacidad, ancho×)]
 """
 import gi
 
@@ -38,9 +40,33 @@ def draw(snapshot, layers, width, height):
             for rx, ry, rw, rh in ((X0 - t, Y0 - t, X1 - X0 + 2 * t, t), (X0 - t, Y1, X1 - X0 + 2 * t, t),
                                    (X0 - t, Y0, t, Y1 - Y0), (X1, Y0, t, Y1 - Y0)):
                 snapshot.append_color(col, Graphene.Rect().init(rx, ry, rw, rh))
+        elif item[0] == "trail" and len(item[3]) > 1:
+            _trail(snapshot, item, width, height)
         elif item[0] == "tex" and item[1] is not None:
             _k, tex, dx, dy = item
             snapshot.save()
             snapshot.translate(Graphene.Point().init(dx * width, dy * height))
             tex.snapshot(snapshot, width, height)
             snapshot.restore()
+
+
+def _trail(snapshot, item, width, height):
+    """Trazo con brillo: cada tramo con su opacidad (lo viejo se desvanece)."""
+    _k, (r, g, b), w, pts = item
+    cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
+    cr.set_line_cap(1)          # ROUND
+    cr.set_line_join(1)
+    base = max(1.0, w * width)
+    for halo, mul in ((True, 3.2), (False, 1.0)):
+        for (x0, y0, a0, k0), (x1, y1, a1, k1) in zip(pts, pts[1:]):
+            a = min(a0, a1)
+            if a <= 0.02:
+                continue
+            cr.set_line_width(base * mul * max(k0, k1))
+            if halo:
+                cr.set_source_rgba(r, g, b, a * 0.22)
+            else:
+                cr.set_source_rgba(min(1, r * 0.4 + 0.6), min(1, g * 0.4 + 0.6), min(1, b * 0.4 + 0.6), a)
+            cr.move_to(x0 * width, y0 * height)
+            cr.line_to(x1 * width, y1 * height)
+            cr.stroke()
