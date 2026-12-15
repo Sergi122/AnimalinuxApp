@@ -30,13 +30,6 @@ def open_url(url: str) -> None:
     backend.open_url(url)
 
 
-# orden de presentación en la guía de poses + emoji ilustrativo de cada una
-POSE_GUIDE_ORDER = (
-    ("default", "🧍"), ("idle", "💤"), ("walk", "🚶"), ("greet", "👋"),
-    ("kiss", "😘"), ("jump", "🦘"), ("angry", "😠"), ("grab", "✊"),
-    ("fall", "💫"), ("sleep", "😴"), ("dance", "💃"), ("tired", "🥵"),
-    ("worried", "😟"), ("surprised", "😲"), ("stretch", "🙆"),
-)
 
 BG_METHODS = [
     ("bg_ai", "ai"),
@@ -302,6 +295,11 @@ class ControlWindow(Gtk.ApplicationWindow):
         self.import_popover = pop
         bar.append(imp)
 
+        howto = Gtk.Button(label="📖  " + tr("Cómo crear"))
+        howto.add_css_class("pill")
+        howto.set_tooltip_text(tr("Guía: poses y carpetas de las mascotas con vida y Contador"))
+        howto.connect("clicked", lambda _: self._show_create_guide())
+        bar.append(howto)
         new = Gtk.Button(label="＋  " + t("ctl_new"))
         new.add_css_class("suggested-action")
         new.add_css_class("pill")
@@ -464,7 +462,7 @@ class ControlWindow(Gtk.ApplicationWindow):
         labels = {"life": "tab_vida", "counter": "tab_counter", "gif": "tab_normal"}
         hints = {
             "life": N_("Camina, duerme, salta y reacciona sola por tu escritorio (varias poses)."),
-            "counter": N_("Se queda en su sitio y pulsa con cada tecla o clic que haces, con un cartel que cuenta los de hoy. Dibuja «default» y «key» (teclado) y/o «click» (mouse)."),
+            "counter": N_("Se queda en su sitio y reacciona a cada tecla y clic, con un cartel que cuenta los de hoy: teclado y mouse, tableta de dibujo o simple. Mira «📖 Cómo crear este tipo»."),
             "gif": N_("Una sola animación que se repite en su sitio, como un GIF."),
         }
         hint = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=60)
@@ -518,7 +516,13 @@ class ControlWindow(Gtk.ApplicationWindow):
                         lambda lf: self._show_projects_dialog()))
         box.append(row)
 
-        foot = Gtk.Box(); foot.set_halign(Gtk.Align.END)
+        foot = Gtk.Box(spacing=8)
+        guide = Gtk.Button(label="📖  " + tr("Cómo crear este tipo"))
+        guide.add_css_class("pill")
+        guide.connect("clicked", lambda _: self._show_create_guide(
+            "counter" if state["life"] == "counter" else "life"))
+        foot.append(guide)
+        foot.append(Gtk.Box(hexpand=True))
         cancel = Gtk.Button(label=t("cancel"))
         cancel.add_css_class("pill")
         cancel.connect("clicked", lambda _: dialog.destroy())
@@ -728,7 +732,8 @@ class ControlWindow(Gtk.ApplicationWindow):
          ["default · idle · walk · greet · kiss · jump · angry · grab · fall",
           N_("default, walk y jump son obligatorias; el resto es opcional"),
           N_("En «⋯ Ajustes» de cada tarjeta eliges qué poses usa la mascota"),
-          N_("«Contador»: pulsa con cada tecla o clic que haces y lleva la cuenta del día (poses default, key y click)")]),
+          N_("«Contador»: reacciona a cada tecla o clic (teclado y mouse o tableta de dibujo) y lleva la cuenta del día"),
+          N_("📖 «Cómo crear» explica las poses y cómo ordenar las carpetas de cada tipo")]),
         ("🖥", N_("Ponla en tu escritorio"),
          N_("Activa el interruptor «Escritorio» de la tarjeta. Luego prueba:"),
          [N_("Pasa el ratón por encima: te saluda"),
@@ -818,7 +823,10 @@ class ControlWindow(Gtk.ApplicationWindow):
         pic.add_css_class("card-preview")
         fd = self.app.library.frames_dir(anim["id"])
         textures = []
-        for p in sorted(fd.glob("frame_*.png"))[:60]:
+        layers = _counter.rest_layers(anim) if anim.get("mode") == "counter" else []
+        if layers:                 # Contador: con su teclado o su tableta, como en el escritorio
+            textures = self._counter_preview(fd, layers)
+        for p in ([] if textures else sorted(fd.glob("frame_*.png"))[:60]):
             try:
                 textures.append(Gdk.Texture.new_from_filename(str(p)))
             except GLib.Error:
@@ -839,6 +847,28 @@ class ControlWindow(Gtk.ApplicationWindow):
 
             self._preview_timers.append(GLib.timeout_add(int(1000 / fps), tick))
         return pic
+
+    @staticmethod
+    def _counter_preview(fd, layers):
+        """Cuadros de «default» con las capas en reposo encima (máx. 12)."""
+        try:
+            from PIL import Image
+            tops = []
+            for name in layers:
+                f = sorted((fd / name).glob("frame_*.png"))
+                if f:
+                    tops.append(Image.open(f[0]).convert("RGBA"))
+            out = []
+            for p in sorted(fd.glob("frame_*.png"))[:12]:
+                im = Image.open(p).convert("RGBA")
+                for t in tops:
+                    if t.size == im.size:
+                        im.alpha_composite(t)
+                out.append(Gdk.MemoryTexture.new(im.width, im.height, Gdk.MemoryFormat.R8G8B8A8,
+                                                 GLib.Bytes.new(im.tobytes()), im.width * 4))
+            return out
+        except Exception:  # noqa: BLE001
+            return []
 
     def _editable_name(self, anim):
         """Nombre editable in situ; guarda al pulsar Enter o salir del campo."""
@@ -887,6 +917,24 @@ class ControlWindow(Gtk.ApplicationWindow):
         """Ajustes de una Contador: qué cuenta y si muestra la tecla pulsada."""
         aid = anim["id"]
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        devs = _counter.devices(anim)
+        if len(devs) > 1:          # trae mouse Y tableta: que el usuario elija
+            drow = Gtk.Box(spacing=8)
+            dl = Gtk.Label(label=tr("Animación:"), xalign=0)
+            dl.add_css_class("dim-label")
+            drow.append(dl)
+            ddd = Gtk.DropDown.new_from_strings([tr(_counter.DEVICE_LABELS[d]) for d in devs])
+            ddd.set_selected(devs.index(_counter.device(anim)))
+            ddd.set_tooltip_text(tr("Con la tableta, lo que mueves con el mouse lo dibuja "
+                                    "en su tableta."))
+
+            def dev_changed(d, _p):
+                self.app.library.update(aid, device=devs[d.get_selected()])
+                self.app.reload_mascot(aid)
+                self.refresh()            # la miniatura cambia a teclado o tableta
+            ddd.connect("notify::selected", dev_changed)
+            drow.append(ddd)
+            outer.append(drow)
         row = Gtk.Box(spacing=8)
         lbl = Gtk.Label(label=tr("Cuenta:"), xalign=0)
         lbl.add_css_class("dim-label")
@@ -905,23 +953,6 @@ class ControlWindow(Gtk.ApplicationWindow):
         dd.connect("notify::selected", changed)
         row.append(dd)
         outer.append(row)
-        devs = _counter.devices(anim)
-        if len(devs) > 1:          # trae mouse Y tableta: que el usuario elija
-            drow = Gtk.Box(spacing=8)
-            dl = Gtk.Label(label=tr("Usa:"), xalign=0)
-            dl.add_css_class("dim-label")
-            drow.append(dl)
-            ddd = Gtk.DropDown.new_from_strings([tr(_counter.DEVICE_LABELS[d]) for d in devs])
-            ddd.set_selected(devs.index(_counter.device(anim)))
-            ddd.set_tooltip_text(tr("Con la tableta, lo que mueves con el mouse lo dibuja "
-                                    "en su tableta."))
-
-            def dev_changed(d, _p):
-                self.app.library.update(aid, device=devs[d.get_selected()])
-                self.app.reload_mascot(aid)
-            ddd.connect("notify::selected", dev_changed)
-            drow.append(ddd)
-            outer.append(drow)
         chk = Gtk.CheckButton(label=tr("Mostrar un instante la tecla que pulsas"))
         chk.set_active(bool(anim.get("show_key", True)))
 
@@ -1771,6 +1802,10 @@ class ControlWindow(Gtk.ApplicationWindow):
         from .. import i18n
         return i18n.get_language() not in ("en", "ja", "zh")
 
+    def _show_create_guide(self, tab="life"):
+        from . import create_guide
+        create_guide.show(self, tab)
+
     def _show_companion(self):
         from .companion_dialog import CompanionWindow
         CompanionWindow(self.app, parent=self).present()
@@ -1789,91 +1824,3 @@ class ControlWindow(Gtk.ApplicationWindow):
         backend.start_tray(app)
         app.show_control()
         return False
-
-    # ── Ayuda poses "Con vida" ───────────────────────────────────────────────
-    @staticmethod
-    def _guide_pose_row(emoji, name, desc, mandatory):
-        tag = t("badge_mandatory") if mandatory else t("badge_optional")
-        return gw.item_row(gw.emoji_badge(emoji), name, desc,
-                            tag_text=tag,
-                            tag_kind="mandatory" if mandatory else "optional",
-                            highlight=mandatory)
-
-    @staticmethod
-    def _guide_folder_tree():
-        # nombres de carpeta LITERALES que la app espera — no se traducen
-        entries = [
-            ("default", "default" in MANDATORY_POSES, "frame_0000.png, frame_0001.png…"),
-            ("idle", "idle" in MANDATORY_POSES, "frame_0000.png … frame_0003.png"),
-            ("walk", "walk" in MANDATORY_POSES, "frame_0000.png … frame_0007.png"),
-            ("greet", "greet" in MANDATORY_POSES, None), ("kiss", "kiss" in MANDATORY_POSES, None),
-            ("jump", "jump" in MANDATORY_POSES, None), ("angry", "angry" in MANDATORY_POSES, None),
-            ("grab", "grab" in MANDATORY_POSES, None), ("fall", "fall" in MANDATORY_POSES, None),
-        ] + [(p, False, None) for p in ("sleep", "dance", "tired", "worried", "surprised", "stretch")]
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        box.add_css_class("folder-tree")
-        root = Gtk.Label(label="📁 mi_mascota/", xalign=0)
-        box.append(root)
-        for name, required, frames in entries:
-            lbl = Gtk.Label(label=tr("   📁 {name}/", name=name), xalign=0)
-            if required:
-                lbl.add_css_class("folder-required")
-            box.append(lbl)
-            if frames:
-                sub = Gtk.Label(label=tr("      🖼 {frames}", frames=frames), xalign=0)
-                sub.add_css_class("dim-label")
-                box.append(sub)
-        return box
-
-    def _show_vida_help(self):
-        dlg = Gtk.Dialog(title=tr("Guía: Animaciones con vida"),
-                         transient_for=self, modal=True)
-        dlg.set_default_size(520, 620)
-        box = dlg.get_content_area()
-        box.set_spacing(0)
-
-        sc = Gtk.ScrolledWindow(); sc.set_vexpand(True)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        content.set_margin_start(20); content.set_margin_end(20)
-        content.set_margin_top(16); content.set_margin_bottom(16)
-
-        content.append(gw.body(t("guide_intro")))
-
-        content.append(gw.section_title(t("guide_title_poses")))
-        poses_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        for key, emoji in POSE_GUIDE_ORDER:
-            raw = t(f"guide_pose_{key}")
-            name, _, desc = raw.partition(" — ")
-            poses_box.append(self._guide_pose_row(
-                emoji, name, desc, mandatory=(key in MANDATORY_POSES)))
-        content.append(poses_box)
-        content.append(gw.note(t("guide_only_default")))
-
-        content.append(gw.section_title(t("guide_title_create")))
-        content.append(gw.body(t("guide_create_intro")))
-        steps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        for i, line in enumerate(t("guide_steps").split("\n"), start=1):
-            text = line.split(".", 1)[1].strip() if "." in line[:3] else line
-            steps_box.append(gw.step_row(i, text))
-        content.append(steps_box)
-        content.append(gw.note(t("guide_add_existing")))
-
-        content.append(gw.section_title(t("guide_title_folder")))
-        folder_intro = t("guide_folder_intro").split("\n\n")[0]
-        content.append(gw.body(folder_intro))
-        content.append(self._guide_folder_tree())
-        content.append(gw.note(t("guide_png_note")))
-
-        sc.set_child(content)
-        box.append(sc)
-
-        footer = Gtk.Box()
-        footer.set_margin_start(14); footer.set_margin_end(14)
-        footer.set_margin_top(8); footer.set_margin_bottom(10)
-        footer.set_halign(Gtk.Align.END)
-        ok = Gtk.Button(label=t("understood_btn"))
-        ok.add_css_class("suggested-action")
-        ok.connect("clicked", lambda _: dlg.destroy())
-        footer.append(ok)
-        box.append(footer)
-        dlg.present()

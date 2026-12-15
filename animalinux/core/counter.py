@@ -48,9 +48,10 @@ from pathlib import Path
 from ..i18n import N_, tr
 
 POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
-         "pen", "mousepad", "tablet", "keyboard", "paw_tablet")
+         "pen", "mousepad", "tablet", "keyboard", "paw_tablet", "paw_idle_left")
 KEY_POSES = ("key", "key_left", "key_right", "paw", "paw_left")
-LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet", "keyboard", "paw_tablet")
+LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet", "keyboard", "paw_tablet",
+          "paw_idle_left")
 
 # ── qué animación usa: teclado y mouse, o tableta de dibujo ──────────────────
 # «mouse»: capas «keyboard» (opcional; si no, el teclado va en «default»),
@@ -74,6 +75,20 @@ def devices(anim):
     return out
 
 
+def rest_layers(anim, dev=None):
+    """Capas en reposo que acompañan a «default» según la animación elegida
+    (para la miniatura del panel): la tableta, o la alfombrilla y el teclado."""
+    dev = dev or device(anim)
+    poses = set(anim.get("poses") or ())
+    if dev == "tablet":
+        order = ("tablet", "pen", "paw_tablet")
+    elif dev == "mouse":
+        order = ("mousepad", "keyboard", "mouse", "paw_idle_left", "paw")
+    else:
+        order = ("keyboard", "paw_idle_left", "paw")
+    return [p for p in order if p in poses]
+
+
 def device(anim):
     """La que está elegida (o la primera que tenga)."""
     have = devices(anim)
@@ -86,9 +101,9 @@ HISTORY_DAYS = 30
 COUNT_MODES = ("auto", "keys", "clicks", "both")
 COUNT_LABELS = {
     "auto": N_("Según sus poses"),
-    "keys": N_("Solo teclado"),
-    "clicks": N_("Solo mouse"),
-    "both": N_("Teclado y mouse"),
+    "keys": N_("Solo teclas"),
+    "clicks": N_("Solo clics"),
+    "both": N_("Teclas y clics"),
 }
 
 

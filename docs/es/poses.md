@@ -38,7 +38,7 @@ Si falta una pose, la app usa otra parecida o `default`: puedes empezar con
 
 ## Importar desde una carpeta
 
-Si ya tienes los PNG, usa **Importar → Carpeta de mascota con vida…**:
+Si ya tienes los PNG, usa **⬇ Importar → 📁 Desde mi PC → Carpeta de mascota…** (también tienes esta guía dentro de la app: **📖 Cómo crear**):
 
 ```
 mi_mascota/
@@ -113,9 +113,9 @@ hasta la pata. Ejemplo completo: `python tools/pets/keycat.py --pack gato.alpack
     `keys/space`, `keys/7`; `keylit/KeyQ` para la tecla encendida);
   - en su tarjeta, **⋯ → «🖼 Cargar un dibujo por tecla…»** y eliges una
     carpeta con `KeyQ.png`, `Space.png`… (y si quieres una subcarpeta `keylit/`);
-  - al **Importar carpeta**, con subcarpetas `keys/` y `keylit/` junto a las poses.
+  - al **Carpeta de mascota…**, con subcarpetas `keys/` y `keylit/` junto a las poses.
 - **Dos animaciones a elegir.** Si la mascota trae las dos, en el panel
-  (**⋯ → Usa:**) eliges **Teclado y mouse** o **Tableta de dibujo**; si trae
+  (**⋯ → Animación:**) eliges **Teclado y mouse** o **Tableta de dibujo**; si trae
   una sola, esa.
   - *Teclado y mouse*: `keyboard` (el teclado, opcional: si lo dibujas aparte
     se esconde en la otra animación), `paw` y `keys/`, `mouse` (normal / clic

@@ -78,6 +78,8 @@ def export_pack(library, anim_id, dest_path):
             meta["rig"] = anim["rig"]           # el teclado marcado, el brazo…
         if anim.get("device"):
             meta["device"] = anim["device"]
+        if anim.get("key_sides"):
+            meta["key_sides"] = anim["key_sides"]
 
     with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
@@ -168,6 +170,10 @@ def import_pack(library, pack_path):
             extra["key_images"] = key_images
         if meta.get("device") in _counter.DEVICES:
             extra["device"] = meta["device"]
+        ks = meta.get("key_sides")
+        if isinstance(ks, dict):
+            extra["key_sides"] = {str(k)[:24]: v for k, v in list(ks.items())[:320]
+                                  if v in ("left", "right")}
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
                    poses=poses, mode=mode, **extra)

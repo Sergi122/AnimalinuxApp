@@ -124,7 +124,7 @@ _T: dict[str, dict[str, str]] = {
     "ctl_import":           {"es":"Importar","en":"Import","pt":"Importar","fr":"Importer","de":"Importieren","ja":"インポート","zh":"导入"},
     "imp_gif":              {"es":"Animación GIF o imagen…","en":"GIF animation or image…","pt":"Animação GIF ou imagem…","fr":"Animation GIF ou image…","de":"GIF-Animation oder Bild…","ja":"GIFアニメまたは画像…","zh":"GIF动画或图片…"},
     "imp_video":            {"es":"Vídeo corto…","en":"Short video…","pt":"Vídeo curto…","fr":"Vidéo courte…","de":"Kurzes Video…","ja":"短い動画…","zh":"短视频…"},
-    "imp_folder":           {"es":"Carpeta de mascota con vida…","en":"Living pet folder…","pt":"Pasta de mascote com vida…","fr":"Dossier de mascotte vivante…","de":"Ordner eines lebenden Haustiers…","ja":"生きペットのフォルダ…","zh":"有生命宠物文件夹…"},
+    "imp_folder":           {"es":"Carpeta de mascota…","en":"Pet folder…","pt":"Pasta de mascote…","fr":"Dossier de mascotte…","de":"Haustier-Ordner…","ja":"ペットのフォルダ…","zh":"宠物文件夹…"},
     "imp_pack":             {"es":"Pack .alpack…","en":"Pack .alpack…","pt":"Pacote .alpack…","fr":"Pack .alpack…","de":"Paket .alpack…","ja":".alpack パック…","zh":".alpack 包…"},
     "imp_sheet":            {"es":"Spritesheet (tira de sprites)…","en":"Spritesheet (sprite strip)…","pt":"Spritesheet (tira de sprites)…","fr":"Spritesheet (bande de sprites)…","de":"Spritesheet (Sprite-Streifen)…","ja":"スプライトシート…","zh":"精灵图…"},
     "imp_cols":             {"es":"Columnas (0 = automático)","en":"Columns (0 = auto)","pt":"Colunas (0 = automático)","fr":"Colonnes (0 = auto)","de":"Spalten (0 = automatisch)","ja":"列数 (0 = 自動)","zh":"列数 (0 = 自动)"},

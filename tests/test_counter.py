@@ -696,3 +696,24 @@ def test_import_folder_with_keys_subfolder(tmp_path, library):
     a = lib.animations[aid]
     assert a["mode"] == "counter" and "keys" not in a["poses"]
     assert (lib.frames_dir(aid) / "keys" / "KeyW.png").exists()
+
+
+def test_bongocat_edges_fade_instead_of_hard_cut():
+    from PIL import Image
+    from animalinux.bongocat import edge_fade, apply_fade
+    im = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    im.paste((255, 255, 255, 255), (0, 40, 200, 100))     # mesa que llega a 3 bordes
+    m = edge_fade(im)
+    out = apply_fade(im, m)
+    assert out.getpixel((0, 70))[3] < 30 and out.getpixel((199, 70))[3] < 30
+    assert out.getpixel((100, 99))[3] < 30
+    assert out.getpixel((100, 60))[3] == 255                 # el centro intacto
+    assert edge_fade(Image.new("RGBA", (50, 50))) is None    # nada en el borde: no toca
+
+
+def test_counter_rest_layers_follow_the_chosen_animation():
+    from animalinux.core import counter as c
+    anim = {"poses": ["default", "keyboard", "paw", "mouse", "mousepad", "tablet", "pen",
+                      "paw_tablet"], "rig": {"tablet": [[0, 0], [9, 0], [9, 9], [0, 9]]}}
+    assert c.rest_layers(anim, "mouse") == ["mousepad", "keyboard", "mouse", "paw"]
+    assert c.rest_layers(anim, "tablet") == ["tablet", "pen", "paw_tablet"]

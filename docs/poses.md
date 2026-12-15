@@ -38,7 +38,7 @@ with `default` and `walk` and add the rest over time.
 
 ## Importing a folder
 
-If you already have the PNGs, use **Import → Living pet folder…**:
+If you already have the PNGs, use **⬇ Import → 📁 From my PC → Pet folder…** (this guide is also inside the app: **📖 How to make**):
 
 ```
 my_pet/
@@ -112,9 +112,9 @@ paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.
     `keys/space`, `keys/7`; `keylit/KeyQ` for the lit key);
   - on its card, **⋯ → «🖼 Load one drawing per key…»** and pick a folder
     with `KeyQ.png`, `Space.png`… (plus an optional `keylit/` subfolder);
-  - with **Import folder**, using `keys/` and `keylit/` subfolders next to the poses.
+  - with **Pet folder…**, using `keys/` and `keylit/` subfolders next to the poses.
 - **Two animations to choose from.** If the pet has both, pick **Keyboard and
-  mouse** or **Drawing tablet** in the panel (**⋯ → Uses:**); if it has one,
+  mouse** or **Drawing tablet** in the panel (**⋯ → Animation:**); if it has one,
   that one.
   - *Keyboard and mouse*: `keyboard` (the keyboard, optional: drawn apart, it
     hides in the other animation), `paw` and `keys/`, `mouse` (normal / left
@@ -134,6 +134,6 @@ paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.
 ### BongoCat models
 
 Import a [BongoCat](https://github.com/ayangweb/BongoCat) model folder (the one
-with `resources/cover.png` and `resources/left-keys/`) with **Import folder**,
+with `resources/cover.png` and `resources/left-keys/`) with **Pet folder…**,
 or the whole `models` folder (one pet per model). Its drawing and keys are
 used; the body is Live2D and stays still.

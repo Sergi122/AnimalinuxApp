@@ -109,7 +109,12 @@ class CounterMixin:
             "pl_on": False, "pl_at": [0.0, 0.0], "pl_to": [0.0, 0.0], "pl_down": 0.0, "pl_last": 0.0,
             "split": (sum((b[0] + b[2]) / 2 for b in cells.values()) / len(cells)) if cells else 0.5,
             # un dibujo por tecla (carpeta keys/): se cargan al usarlos
-            "kfiles": knames, "ktex": {}, "kshow": None, "kuntil": 0.0,
+            "kfiles": knames, "ktex": {}, "kshow": None, "kuntil": 0.0, "kname": None,
+            # de qué lado es cada dibujo de tecla (BongoCat: left-keys/right-keys)
+            "kside": dict(self.anim.get("key_sides") or {}),
+            # la otra pata en reposo (levantada); se esconde con una tecla de su lado
+            "idle_l": (self._frames_for("paw_idle_left")[0]
+                       if not tab and self._has_pose("paw_idle_left") else None),
             "lfiles": lnames, "ltex": {}, "lit": {},    # teclas encendidas (nombre → hasta)
             # tableta (opcional): la pluma dibuja donde mueves el mouse
             "tablet": ([self._frac(*p) for p in rig["tablet"]]
@@ -319,9 +324,12 @@ class CounterMixin:
             if r.get("arml"):
                 layers.append(("tex", self._arm_tex(r["arml"], *r["pl_at"]), 0.0, 0.0))
             layers.append(("tex", r["pawl"][1 if down else 0], r["pl_at"][0], r["pl_at"][1]))
+        side = (r["kside"].get(r["kname"], "right") if kshow is not None else None)
+        if r.get("idle_l") is not None and side != "left":
+            layers.append(("tex", r["idle_l"], 0.0, 0.0))
         if kshow is not None:
             layers.append(("tex", kshow, 0.0, 0.0))     # la pata pulsando ESA tecla
-        elif r["paw"]:
+        if r["paw"] and side != "right":
             down = now < r["paw_down"] and len(r["paw"]) > 1
             fr = r["paw"][1 if down else 0]
             if r.get("arm"):
@@ -397,7 +405,7 @@ class CounterMixin:
                     r["ltex"][name] = self._load_texture(r["lfiles"][name])
                 r["lit"][name] = now + LIT_S
             if tex is not None:
-                r["kshow"], r["kuntil"] = tex, now + KEY_HOLD_S
+                r["kshow"], r["kuntil"], r["kname"] = tex, now + KEY_HOLD_S, name
                 self._rig_render()
                 self._rig_wake()
                 return True
