@@ -33,8 +33,9 @@ REST_S = 0.9             # sin teclear: la pata vuelve a su sitio
 GLOW = (1.0, 0.86, 0.25, 0.62)
 RING = (1.0, 0.78, 0.12, 0.95)
 PAW_AT = 0.2             # la punta de la pata apoya arriba de la tecla: la letra se sigue viendo
-MOUSE_SPAN = (500.0, 320.0)   # cuentas de ratón para ir de un borde al otro del recorrido
+MOUSE_SPAN = (1400.0, 800.0)  # cuentas de ratón ≈ una pantalla: la mano va donde está tu cursor
 TICK_MS = 16
+KEY_HOLD_S = 0.16        # cuánto se ve el dibujo de la tecla pulsada
 
 
 class CounterMixin:
@@ -59,7 +60,9 @@ class CounterMixin:
         pawl = self._has_pose("paw_left")
         mouse = self._has_pose("mouse")
         quad = _c.keyboard_quad(self.anim)
-        if not (paw or mouse or quad):
+        kdir = Path(self._frames_dir) / _c.KEYS_DIR
+        knames = {f.stem: f for f in kdir.glob("*.png")} if kdir.is_dir() else {}
+        if not (paw or mouse or quad or knames):
             self._rig = False
             return False
         rig = self.anim.get("rig") or {}
@@ -87,6 +90,8 @@ class CounterMixin:
             "arml": self._arm_setup(rig.get("arm_left"), "paw_left") if pawl else None,
             "pl_on": False, "pl_at": [0.0, 0.0], "pl_to": [0.0, 0.0], "pl_down": 0.0, "pl_last": 0.0,
             "split": (sum((b[0] + b[2]) / 2 for b in cells.values()) / len(cells)) if cells else 0.5,
+            # un dibujo por tecla (carpeta keys/): se cargan al usarlos
+            "kfiles": knames, "ktex": {}, "kshow": None, "kuntil": 0.0,
         }
         self._rig_render()
         return self._rig
@@ -136,9 +141,13 @@ class CounterMixin:
             x1, y1 = self._orig_canvas()
         wrist = arm.get("wrist") or ((b[0] + b[2]) / 2, b[1] + 1)
         sx, sy = arm["shoulder"]
+        try:
+            bend = float(arm.get("bend", 0.0))
+        except (TypeError, ValueError):
+            bend = 0.0
         return {"size": (x1 - x0, y1 - y0), "shoulder": (sx - x0, sy - y0),
                 "wrist": (wrist[0] - x0, wrist[1] - y0), "w": float(arm.get("width", 5)),
-                "fill": fill, "line": line, "cache": {}}
+                "bend": bend, "fill": fill, "line": line, "cache": {}}
 
     def _arm_tex(self, a, fx, fy):
         w, h = a["size"]
@@ -153,14 +162,21 @@ class CounterMixin:
         d = ImageDraw.Draw(im)
         p0 = a["shoulder"]
         p1 = (a["wrist"][0] + dx, a["wrist"][1] + dy)
-        ww = max(2, int(round(a["w"])))
-        d.line([p0, p1], fill=a["line"], width=ww + 2)
-        for p in (p0, p1):
-            d.ellipse([p[0] - ww / 2 - 1, p[1] - ww / 2 - 1, p[0] + ww / 2 + 1, p[1] + ww / 2 + 1],
-                      fill=a["line"])
-        d.line([p0, p1], fill=a["fill"], width=ww)
-        for p in (p0, p1):
-            d.ellipse([p[0] - ww / 2, p[1] - ww / 2, p[0] + ww / 2, p[1] + ww / 2], fill=a["fill"])
+        ww = max(2.0, a["w"])
+        # curva (como el brazo de Bongo Cat Mver): el codo sale hacia un lado
+        mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+        vx, vy = p1[0] - p0[0], p1[1] - p0[1]
+        ln = max(1e-6, (vx * vx + vy * vy) ** 0.5)
+        cx, cy = mx - vy / ln * a["bend"], my + vx / ln * a["bend"]
+        n = max(8, int(ln))
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            pts.append(((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * cx + t * t * p1[0],
+                        (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * cy + t * t * p1[1]))
+        for col, r in ((a["line"], ww / 2 + 1), (a["fill"], ww / 2)):
+            for x, y in pts:
+                d.ellipse([x - r, y - r, x + r, y + r], fill=col)
         tex = Gdk.MemoryTexture.new(w, h, Gdk.MemoryFormat.R8G8B8A8,
                                     GLib.Bytes.new(im.tobytes()), w * 4)
         if len(a["cache"]) > 400:
@@ -223,6 +239,7 @@ class CounterMixin:
                 layers.append(("glow", GLOW) + tuple(box))
                 rings.append(("ring", RING) + tuple(box))
         typing_left = bool(r["pawl"]) and r["pl_on"]
+        kshow = r["kshow"] if r["kshow"] is not None and now < r["kuntil"] else None
         if r["mouse"]:
             if typing_left:          # la mano está tecleando: el mouse solo (3.er cuadro si hay)
                 fr = r["mouse"][2] if len(r["mouse"]) > 2 else None
@@ -238,7 +255,9 @@ class CounterMixin:
             if r.get("arml"):
                 layers.append(("tex", self._arm_tex(r["arml"], *r["pl_at"]), 0.0, 0.0))
             layers.append(("tex", r["pawl"][1 if down else 0], r["pl_at"][0], r["pl_at"][1]))
-        if r["paw"]:
+        if kshow is not None:
+            layers.append(("tex", kshow, 0.0, 0.0))     # la pata pulsando ESA tecla
+        elif r["paw"]:
             down = now < r["paw_down"] and len(r["paw"]) > 1
             fr = r["paw"][1 if down else 0]
             if r.get("arm"):
@@ -257,6 +276,11 @@ class CounterMixin:
             return False
         now = time.monotonic()
         busy = bool(r["glows"]) or now < r["paw_down"] or now < r["pl_down"]
+        if r["kshow"] is not None:
+            if now < r["kuntil"]:
+                busy = True
+            else:
+                r["kshow"] = None
         if r["pl_on"]:
             if now - r["pl_last"] > REST_S:
                 r["pl_on"] = False             # vuelve al mouse
@@ -277,14 +301,7 @@ class CounterMixin:
                 r["paw_at"][i] = r["paw_to"][i]
         if r["paw"] and r["paw_at"] != [0.0, 0.0]:
             busy = True                       # aún espera para volver
-        # el mouse dibujado vuelve despacio al centro cuando no lo mueves
-        if r["mouse"] and not r["ms_down"] and now - r["ms_last"] > 1.5:
-            for i in (0, 1):
-                if abs(r["ms"][i]) > 0.01:
-                    r["ms"][i] *= 0.94
-                    busy = True
-                else:
-                    r["ms"][i] = 0.0
+        # el mouse se queda donde lo dejas (como tu cursor); topa en los bordes
         self._rig_render()
         if not busy:
             r["tick"] = 0
@@ -298,6 +315,19 @@ class CounterMixin:
             return False
         from ..core import counter as _c
         now = time.monotonic()
+        name = _c.key_image(code, r["kfiles"]) if r["kfiles"] else None
+        if name is None and r["kfiles"] and code is None:
+            name = "Space" if "Space" in r["kfiles"] else next(iter(sorted(r["kfiles"])))
+        if name is not None:
+            tex = r["ktex"].get(name)
+            if tex is None:
+                tex = self._load_texture(r["kfiles"][name])
+                r["ktex"][name] = tex
+            if tex is not None:
+                r["kshow"], r["kuntil"] = tex, now + KEY_HOLD_S
+                self._rig_render()
+                self._rig_wake()
+                return True
         box = _c.key_cell(r["cells"], code, r["layout"]) if r["cells"] else None
         if box is not None:
             code_key = next((k for k, v in r["cells"].items() if v == box), code)

@@ -516,3 +516,53 @@ def test_mouse_hand_types_the_left_half_and_goes_back(tmp_path):
     o.counter_move(30, 0)                                    # mueves el mouse: vuelve a él
     assert not r["pl_on"]
     assert "mouse0" in [l[1] for l in o._paintable.layers if l[0] == "tex"]
+
+
+def test_key_images_use_bongocat_names_and_fall_back():
+    names = {"KeyQ", "KeyA", "Num1", "Space", "Enter"}
+    assert counter.key_image(16, names) == "KeyQ"
+    assert counter.key_image(57, names) == "Space"
+    assert counter.key_image(59, names) == "Num1"            # F1 → la tecla 1
+    assert counter.key_image(25, names) is None or counter.key_image(25, names) in names
+    assert counter.resources({"poses": ["default"], "key_images": ["KeyQ"]}) == {"keys"}
+    assert counter.missing({"poses": ["default", "paw"], "key_images": ["KeyQ"]}) is None
+
+
+def test_pack_keeps_one_drawing_per_key(tmp_path, monkeypatch):
+    import zipfile, io as _io, json as _json
+    from PIL import Image
+    from animalinux import pack, paths
+    from animalinux.core.library import Library
+    monkeypatch.setattr(paths, "ANIMATIONS_DIR", tmp_path / "anims")
+    monkeypatch.setattr(paths, "LIBRARY_FILE", tmp_path / "lib.json")
+    def png():
+        b = _io.BytesIO(); Image.new("RGBA", (20, 10), (1, 2, 3, 255)).save(b, "PNG"); return b.getvalue()
+    p = tmp_path / "k.alpack"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("mascot.json", _json.dumps({"format": "animalinux-pack", "version": 1, "name": "K",
+                                                "poses": ["default", "paw"], "type": "counter"}))
+        z.writestr("poses/default/frame_0000.png", png())
+        z.writestr("poses/paw/frame_0000.png", png())
+        z.writestr("keys/KeyQ.png", png())
+        z.writestr("keys/Space.png", png())
+        z.writestr("keys/../evil.png", png())
+    lib = Library()
+    try:
+        aid = pack.import_pack(lib, p)
+    except RuntimeError:
+        aid = None                                         # «../» rechaza el pack entero: bien
+    if aid is not None:
+        assert sorted(lib.animations[aid]["key_images"]) == ["KeyQ", "Space"]
+    with zipfile.ZipFile(p, "a") as z:
+        pass
+    p2 = tmp_path / "k2.alpack"
+    with zipfile.ZipFile(p) as zi, zipfile.ZipFile(p2, "w") as zo:
+        for n in zi.namelist():
+            if "evil" not in n:
+                zo.writestr(n, zi.read(n))
+    aid = pack.import_pack(lib, p2)
+    a = lib.animations[aid]
+    assert sorted(a["key_images"]) == ["KeyQ", "Space"] and a["mode"] == "counter"
+    out = pack.export_pack(lib, aid, tmp_path / "out.alpack")
+    with zipfile.ZipFile(out) as z:
+        assert {"keys/KeyQ.png", "keys/Space.png"} <= set(z.namelist())

@@ -23,7 +23,13 @@ lienzo y en su sitio de descanso,
   paw_left    (capa, opcional) esa misma mano tecleando: para las teclas de la
               mitad izquierda suelta el mouse, y vuelve a él al moverlo o hacer clic
 
-y en la app marca las 4 esquinas de su teclado (anim["rig"]). La app sabe
+y en la app marca las 4 esquinas de su teclado (anim["rig"]).
+
+La forma más natural (como BongoCat): una carpeta «keys/» con UN DIBUJO POR
+TECLA — la pata pulsando esa tecla, en el mismo lienzo, con la tecla ya
+pintada — con los mismos nombres de archivo que BongoCat (KeyA.png,
+Num1.png, Space.png, Enter.png…). Mientras pulsa, la capa «paw» (la pata en
+reposo) se oculta; las teclas sin dibujo usan el de la más parecida. La app sabe
 entonces dónde está cada tecla: ilumina la que pulsas EN el dibujo, lleva la
 pata hasta ella, y mueve la mano del mouse cuando mueves el tuyo.
 
@@ -67,7 +73,7 @@ def resources(anim):
         out = {"keys", "clicks"}
     else:
         out = set()
-        if poses & set(KEY_POSES) or keyboard_quad(anim):
+        if poses & set(KEY_POSES) or keyboard_quad(anim) or anim.get("key_images"):
             out.add("keys")
         if "click" in poses or "mouse" in poses:
             out.add("clicks")
@@ -83,12 +89,12 @@ def missing(anim):
     poses = set(anim.get("poses", ()))
     res = resources(anim)
     need = []
-    if "keys" in res and not poses & set(KEY_POSES):
+    if "keys" in res and not poses & set(KEY_POSES) and not anim.get("key_images"):
         need.append("key")
     if "clicks" in res and not poses & {"click", "mouse"}:
         need.append("click")
     if not need:
-        if "paw" in poses and not keyboard_quad(anim):
+        if "paw" in poses and not keyboard_quad(anim) and not anim.get("key_images"):
             return tr("Marca su teclado (⋯ → «Marcar el teclado»): así la pata sabe "
                       "a qué tecla ir.")
         return None
@@ -383,4 +389,44 @@ def key_cell(cells, code, layout="60"):
         code = next((t[code] for t in tables if code in t), None)
         if code is None:
             break
+    return None
+
+
+# ═════════════════════ un dibujo por tecla (al estilo BongoCat) ═══════════════
+KEYS_DIR = "keys"
+KEY_NAMES = {
+    **{c: "Key" + ch for c, ch in zip(range(16, 26), "QWERTYUIOP")},
+    **{c: "Key" + ch for c, ch in zip(range(30, 39), "ASDFGHJKL")},
+    **{c: "Key" + ch for c, ch in zip(range(44, 51), "ZXCVBNM")},
+    **{c: "Num%d" % ((c - 1) % 10) for c in range(2, 12)},
+    1: "Escape", 41: "BackQuote", 12: "Minus", 13: "Equal", 14: "Backspace", 15: "Tab",
+    26: "BracketLeft", 27: "BracketRight", 43: "Backslash", 58: "CapsLock",
+    39: "Semicolon", 40: "Quote", 28: "Enter", 42: "ShiftLeft", 54: "ShiftRight",
+    51: "Comma", 52: "Period", 53: "Slash", 29: "ControlLeft", 97: "ControlRight",
+    56: "AltLeft", 100: "AltRight", 125: "Meta", 126: "Meta", 57: "Space", 111: "Delete",
+    103: "UpArrow", 108: "DownArrow", 105: "LeftArrow", 106: "RightArrow", 464: "Fn",
+}
+_NAME_CODE = {}
+for _c, _n in KEY_NAMES.items():
+    _NAME_CODE.setdefault(_n, _c)
+
+
+def key_image(code, names):
+    """Nombre del dibujo («KeyW») para la tecla pulsada, entre los que hay
+    (names); si esa tecla no tiene dibujo, el de la más parecida."""
+    if not names or code is None:
+        return None
+    n = KEY_NAMES.get(code)
+    if n in names:
+        return n
+    seen = {code}
+    for _ in range(3):
+        nxt = next((t[code] for t in (ALIAS, LETTERS_ALIAS) if code in t), None)
+        if nxt is None or nxt in seen:
+            break
+        seen.add(nxt)
+        code = nxt
+        n = KEY_NAMES.get(code)
+        if n in names:
+            return n
     return None

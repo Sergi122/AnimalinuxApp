@@ -82,6 +82,8 @@ def export_pack(library, anim_id, dest_path):
         for pose, files in poses_found.items():
             for f in files:
                 z.write(f, f"poses/{pose}/{f.name}")
+        for f in sorted((frames_dir / "keys").glob("*.png")):     # un dibujo por tecla
+            z.write(f, f"keys/{f.name}")
     return dest_path
 
 
@@ -129,6 +131,7 @@ def import_pack(library, pack_path):
         frames_dir.mkdir(parents=True, exist_ok=True)
         try:
             _extract_poses(z, poses, frames_dir)
+            key_images = _extract_keys(z, frames_dir)
         except BaseException:
             # un pack dañado a mitad (descarga cortada…) no debe dejar una
             # carpeta huérfana en la biblioteca
@@ -157,6 +160,8 @@ def import_pack(library, pack_path):
             extra["show_key"] = meta["show_key"]
         if isinstance(meta.get("rig"), dict):
             extra["rig"] = _clean_rig(meta["rig"])
+        if key_images:
+            extra["key_images"] = key_images
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
                    poses=poses, mode=mode, **extra)
@@ -180,10 +185,32 @@ def _extract_poses(z, poses, frames_dir):
             (target / f"frame_{i:04d}.png").write_bytes(data)
 
 
+_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,23}")
+
+
+def _extract_keys(z, frames_dir):
+    """keys/<Tecla>.png → un dibujo por tecla (Contador al estilo BongoCat).
+    Solo nombres sencillos (KeyA, Num1, Space…) y PNG de verdad."""
+    names = []
+    for n in sorted(z.namelist()):
+        if not (n.startswith("keys/") and n.endswith(".png")):
+            continue
+        stem = n[5:-4]
+        if not _KEY_RE.fullmatch(stem) or len(names) >= 160:
+            continue
+        data = z.read(n)
+        _check_png(data)
+        d = frames_dir / "keys"
+        d.mkdir(exist_ok=True)
+        (d / f"{stem}.png").write_bytes(data)
+        names.append(stem)
+    return names
+
+
 def _finish_import(frames_dir):
     # generar espejados de cada pose (para mirar a la izquierda en modo Vida)
     importer.ensure_flipped(frames_dir)
-    for sub in [p for p in frames_dir.iterdir() if p.is_dir()]:
+    for sub in [p for p in frames_dir.iterdir() if p.is_dir() and p.name != "keys"]:
         importer.ensure_flipped(sub)
 
 
@@ -267,6 +294,10 @@ def _clean_rig(rig):
                 a["width"] = 5.0
             if pt(arm.get("wrist")):
                 a["wrist"] = pt(arm["wrist"])
+            try:
+                a["bend"] = max(-64.0, min(64.0, float(arm.get("bend", 0))))
+            except (TypeError, ValueError):
+                pass
             col = arm.get("color")
             if isinstance(col, list) and len(col) >= 3 and all(
                     isinstance(v, int) and 0 <= v <= 255 for v in col[:3]):
