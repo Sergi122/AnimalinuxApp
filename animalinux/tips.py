@@ -180,6 +180,15 @@ TIPS = {
         "frames": 1,
         "tips": [N_("Solo la tableta, sobre la mesa y en su sitio: se ve cuando eliges «Tableta de dibujo».")],
     },
+    "keys/KeyQ": {
+        "titulo": N_("Un dibujo por tecla (opcional)"),
+        "frames": 1,
+        "tips": [
+            N_("Escribe como pose «keys/» y el nombre de la tecla: keys/KeyQ, keys/Space, keys/Num1, keys/Enter…"),
+            N_("Dibuja la mascota entera con la pata sobre esa tecla: se ve mientras la pulsas."),
+            N_("«keylit/KeyQ» es solo la tecla encendida: así se iluminan varias a la vez al teclear rápido."),
+        ],
+    },
     "paw_tablet": {
         "titulo": N_("La otra mano en la tableta (capa, opcional)"),
         "frames": 2,

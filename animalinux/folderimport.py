@@ -32,7 +32,7 @@ from .core import image_processor as importer
 KNOWN_POSES = ["default", "idle", "walk", "greet", "kiss", "jump", "angry",
                "grab", "fall", "sleep", "dance", "tired", "worried", "surprised",
                "stretch", "key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
-               "pen", "mousepad", "tablet"]
+               "pen", "mousepad", "tablet", "keyboard", "paw_tablet"]
 IMG_EXT = (".png", ".webp", ".gif", ".jpg", ".jpeg", ".apng")
 
 
@@ -58,6 +58,8 @@ def scan_folder(folder):
     if subdirs:
         for d in subdirs:
             name = d.name.lower()
+            if name in ("keys", "keylit"):          # dibujos por tecla: no son poses
+                continue
             frames = _load_pose_frames(d)
             if frames:
                 poses[name if name in KNOWN_POSES else d.name] = frames
@@ -152,5 +154,9 @@ def import_folder(library, folder, fps=8, name=None):
     bw, bh = Image.open(first[0]).size if first else (100, 100)
     library.add(aid, name or folder.name, len(first), bw, bh)
     from .core import counter as _counter
-    library.update(aid, fps=fps, poses=saved, mode=_counter.detect_mode(saved))
+    nkeys = 0
+    if (folder / "keys").is_dir() or (folder / "keylit").is_dir():
+        nkeys = _counter.import_key_folder(fd, folder, (bw, bh), loose=False)
+    mode = "counter" if nkeys else _counter.detect_mode(saved)
+    library.update(aid, fps=fps, poses=saved, mode=mode)
     return aid, problemas

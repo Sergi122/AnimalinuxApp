@@ -658,3 +658,41 @@ def test_pack_keeps_the_tablet_rig():
                            "tablet_arm": {"shoulder": [1, 2], "width": 9, "wrist": [5, 6], "bend": 4}})
     assert rig["key_buttons"] == [[1.0, 1.0, 3.0, 3.0]]
     assert rig["tablet_arm"]["shoulder"] == [1.0, 2.0] and rig["tablet_arm"]["bend"] == 4.0
+
+
+def test_user_key_drawings_from_editor_names_and_folders(tmp_path):
+    from PIL import Image
+    from animalinux.core import counter as c
+    assert c.key_target("keys/q") == ("keys", "KeyQ")
+    assert c.key_target("keys/7") == ("keys", "Num7")
+    assert c.key_target("keylit/space") == ("keylit", "Space")
+    assert c.key_target("keys/../x") is None and c.key_target("walk") is None
+    src = tmp_path / "src"
+    (src / "keys").mkdir(parents=True)
+    (src / "keylit").mkdir()
+    Image.new("RGBA", (10, 8), (255, 0, 0, 255)).save(src / "keys" / "KeyQ.png")
+    Image.new("RGBA", (20, 16)).save(src / "keys" / "space.png")
+    Image.new("RGBA", (20, 16)).save(src / "keys" / "no vale.png")
+    Image.new("RGBA", (20, 16)).save(src / "keylit" / "KeyQ.png")
+    fd = tmp_path / "fd"
+    assert c.import_key_folder(fd, src, (20, 16)) == 3
+    assert sorted(p.name for p in (fd / "keys").iterdir()) == ["KeyQ.png", "Space.png"]
+    assert Image.open(fd / "keys" / "KeyQ.png").size == (20, 16)
+    assert (fd / "keylit" / "KeyQ.png").exists()
+
+
+def test_import_folder_with_keys_subfolder(tmp_path, library):
+    from PIL import Image
+    from animalinux import folderimport
+    from animalinux.core.library import Library
+    src = tmp_path / "gato"
+    for sub in ("default", "paw", "keys"):
+        (src / sub).mkdir(parents=True)
+    Image.new("RGBA", (30, 20), (1, 2, 3, 255)).save(src / "default" / "a.png")
+    Image.new("RGBA", (30, 20)).save(src / "paw" / "a.png")
+    Image.new("RGBA", (30, 20)).save(src / "keys" / "KeyW.png")
+    lib = library
+    aid, _p = folderimport.import_folder(lib, src)
+    a = lib.animations[aid]
+    assert a["mode"] == "counter" and "keys" not in a["poses"]
+    assert (lib.frames_dir(aid) / "keys" / "KeyW.png").exists()

@@ -947,6 +947,58 @@ class ControlWindow(Gtk.ApplicationWindow):
             KeyboardDialog(self, self.app, self.app.library.animations.get(aid, anim)).present()
         kb.connect("clicked", open_kb)
         outer.append(kb)
+
+        from .tablet_dialog import needs_tablet
+        if needs_tablet(anim):
+            has_tab = bool((anim.get("rig") or {}).get("tablet"))
+            tb = Gtk.Button(label=tr("✎ Cambiar la tableta de su dibujo…") if has_tab
+                            else tr("✎ Marcar la tableta de su dibujo…"))
+            tb.set_tooltip_text(tr("Marca la zona donde dibuja, la punta de la pluma y los "
+                                   "botones: lo que mueves con el mouse se dibujará ahí."))
+            tb.set_halign(Gtk.Align.START)
+
+            def open_tab(_b):
+                from .tablet_dialog import TabletDialog
+                TabletDialog(self, self.app, self.app.library.animations.get(aid, anim)).present()
+            tb.connect("clicked", open_tab)
+            outer.append(tb)
+
+        nkeys = len(list((self.app.library.frames_dir(aid) / _counter.KEYS_DIR).glob("*.png")))
+        kd = Gtk.Button(label=(tr("🖼 Dibujos por tecla ({n})…", n=nkeys) if nkeys
+                               else tr("🖼 Cargar un dibujo por tecla…")))
+        kd.set_tooltip_text(tr("Elige una carpeta con un PNG por tecla (KeyQ.png, Space.png, "
+                               "Num1.png…, como en BongoCat). También puedes dibujarlos en el "
+                               "editor con la pose «keys/KeyQ»."))
+        kd.set_halign(Gtk.Align.START)
+
+        def pick_keys(_b):
+            dlg = Gtk.FileDialog()
+            dlg.set_title(tr("Carpeta con un dibujo por tecla"))
+
+            def done(d, res):
+                try:
+                    folder = d.select_folder_finish(res)
+                except Exception:  # noqa: BLE001
+                    return
+                if folder is None or folder.get_path() is None:
+                    return
+                fd = self.app.library.frames_dir(aid)
+                first = sorted(fd.glob("frame_*.png"))
+                size = None
+                if first:
+                    from PIL import Image
+                    with Image.open(first[0]) as im0:
+                        size = im0.size
+                n = _counter.import_key_folder(fd, folder.get_path(), size)
+                self.app.reload_mascot(aid)
+                msg = Gtk.AlertDialog()
+                msg.set_message(tr("Dibujos de teclas copiados: {n}.", n=n) if n
+                                else tr("No encontré PNG con nombres de tecla (KeyQ.png, Space.png…)."))
+                msg.show(self)
+                self.refresh()
+            dlg.select_folder(self, None, done)
+        kd.connect("clicked", pick_keys)
+        outer.append(kd)
         return outer
 
     def _pose_toggles_row(self, anim):

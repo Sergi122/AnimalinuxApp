@@ -2,7 +2,12 @@
 Configuración persistente del usuario — settings.json en el directorio de configuración
 """
 import json
+import os
+import threading
+
 from . import paths
+
+_LOCK = threading.Lock()     # el chequeo de actualizaciones guarda desde otro hilo
 
 _PATH = paths.CONFIG_DIR / "settings.json"
 
@@ -27,7 +32,7 @@ def _load() -> dict:
 def _save(data: dict):
     """Escritura atómica: un corte de luz a mitad no deja el archivo roto."""
     _PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _PATH.with_name(_PATH.name + ".tmp")
+    tmp = _PATH.with_name(f"{_PATH.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(_PATH)
 
@@ -38,6 +43,7 @@ def get(key: str, default=None):
 
 
 def set_val(key: str, value):
-    d = _load()
-    d[key] = value
-    _save(d)
+    with _LOCK:                       # leer-cambiar-guardar sin pisar a otro hilo
+        d = _load()
+        d[key] = value
+        _save(d)

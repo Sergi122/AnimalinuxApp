@@ -42,6 +42,8 @@ Este módulo no usa GTK (se prueba solo).
 """
 import datetime as _dt
 import json
+import re
+from pathlib import Path
 
 from ..i18n import N_, tr
 
@@ -462,3 +464,63 @@ def key_image(code, names):
         if n in names:
             return n
     return None
+
+
+# ── dibujos por tecla que crea el usuario (editor o carpeta) ──────────────────
+_KEY_STEM = re.compile(r"[A-Za-z][A-Za-z0-9]{0,23}")
+
+
+def key_target(pose):
+    """«keys/KeyQ» o «keylit/Space» (lo que se escribe como pose en el editor)
+    → ("keys", "KeyQ"); cualquier otra pose → None. Acepta el nombre sin
+    mayúsculas exactas («keys/q», «keys/space») si corresponde a una tecla."""
+    if not isinstance(pose, str) or "/" not in pose:
+        return None
+    sub, name = pose.strip().split("/", 1)
+    sub = sub.strip().lower()
+    name = name.strip()
+    if sub not in (KEYS_DIR, KEYLIT_DIR) or not re.fullmatch(r"[A-Za-z0-9]{1,24}", name):
+        return None
+    known = {n.lower(): n for n in _NAME_CODE}
+    low = name.lower()
+    name = known.get(low) or known.get("key" + low) or known.get("num" + low) or name
+    return (sub, name) if _KEY_STEM.fullmatch(name) else None
+
+
+def import_key_folder(frames_dir, folder, size=None, loose=True):
+    """Copia los dibujos por tecla de una carpeta: sus PNG sueltos (o los de
+    su subcarpeta keys/) van a keys/, y los de keylit/ a keylit/. Solo
+    nombres de tecla válidos; si se da size (lienzo de la mascota), cada
+    dibujo se ajusta a ese tamaño. Devuelve cuántos copió."""
+    from PIL import Image
+    folder = Path(folder)
+    frames_dir = Path(frames_dir)
+    n = 0
+    keys = folder / KEYS_DIR
+    plan = [(keys if keys.is_dir() else (folder if loose else keys), KEYS_DIR),
+            (folder / KEYLIT_DIR, KEYLIT_DIR)]
+    for src, sub in plan:
+        if not src.is_dir():
+            continue
+        for f in sorted(src.iterdir()):
+            if f.suffix.lower() not in (".png", ".webp"):
+                continue
+            t = key_target(f"{sub}/{f.stem}")
+            if t is None:
+                continue
+            try:
+                im = Image.open(f).convert("RGBA")
+            except Exception:  # noqa: BLE001
+                continue
+            if size and im.size != tuple(size):
+                c = Image.new("RGBA", tuple(size))
+                im.thumbnail(tuple(size))
+                c.alpha_composite(im, ((size[0] - im.width) // 2, size[1] - im.height))
+                im = c
+            d = frames_dir / sub
+            d.mkdir(parents=True, exist_ok=True)
+            im.save(d / f"{t[1]}.png")
+            n += 1
+            if n >= 320:
+                return n
+    return n

@@ -102,22 +102,34 @@ paw. Full example: `python tools/pets/keycat.py --pack cat.alpack`.
 
 ### One drawing per key, mouse or drawing tablet
 
-- **`keys/`**: one drawing per key, on the same canvas, with the paw pressing
-  that key (and the key already painted). The names are BongoCat's:
-  `KeyQ.png`, `Num1.png`, `Space.png`, `Enter.png`, `UpArrow.png`… While it
-  shows, the resting paw (`paw`) is hidden. Keys with no drawing use the
-  closest one.
-- **The other hand** can use a mouse or a drawing tablet. If the pet has both,
-  pick **Uses: Keyboard and mouse / Keyboard and drawing tablet** in the
-  panel; if it has one, that one.
-  - Mouse: layers `mouse` (normal / left click / right click) and `mousepad`
-    (optional).
-  - Tablet: layers `pen` (the hand with the pen: normal / pressing) and
-    `tablet`, plus in `rig`: `tablet` (the 4 corners of the drawing area),
-    `pen_tip` (the pen tip) and `buttons` (`{"1": [x0,y0,x1,y1], "3": […]}`,
-    lit by each button). Whatever you move with the mouse is drawn on the
-    tablet and fades away.
-- The sign counts keys and clicks and, while you type, **keys per second**.
+- **One drawing per key** (`keys/`): on the same canvas, the pet with its paw
+  pressing that key (and the key already painted). The names are BongoCat's:
+  `KeyQ`, `Num1`, `Space`, `Enter`, `UpArrow`… While it shows, the resting
+  paw (`paw`) is hidden. Keys with no drawing use the closest one. `keylit/`
+  (optional) is just the lit key, so several light up at once when you type
+  fast. Three ways to make them:
+  - in the editor, saving the pose as **`keys/KeyQ`** (or `keys/q`,
+    `keys/space`, `keys/7`; `keylit/KeyQ` for the lit key);
+  - on its card, **⋯ → «🖼 Load one drawing per key…»** and pick a folder
+    with `KeyQ.png`, `Space.png`… (plus an optional `keylit/` subfolder);
+  - with **Import folder**, using `keys/` and `keylit/` subfolders next to the poses.
+- **Two animations to choose from.** If the pet has both, pick **Keyboard and
+  mouse** or **Drawing tablet** in the panel (**⋯ → Uses:**); if it has one,
+  that one.
+  - *Keyboard and mouse*: `keyboard` (the keyboard, optional: drawn apart, it
+    hides in the other animation), `paw` and `keys/`, `mouse` (normal / left
+    click / right click) and `mousepad` (optional).
+  - *Drawing tablet* (no keyboard): `tablet`, `pen` (the hand holding the pen
+    at the center of the area: normal / pressing) and `paw_tablet` (the other
+    hand on the buttons: resting / pressing, optional). Then, on its card,
+    **⋯ → «✎ Mark the tablet in its drawing…»**: mark the 4 corners of the
+    drawing area, the pen tip and (optional) the left/right click buttons and
+    the ones the other hand presses when you type. Whatever you move with the
+    mouse is drawn on the tablet and fades away; each key lights one of those
+    buttons.
+- In the editor, the **▾** button next to «Pose» lists all these layers with
+  their tips.
+- Resize it like any pet (**⋯ → Size**); everything scales together.
 
 ### BongoCat models
 

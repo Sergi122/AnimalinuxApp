@@ -508,6 +508,8 @@ class PaintEditor(Gtk.Window):
         bar.append(Gtk.Label(label=tr("Pose")))
         self.pose_entry = Gtk.Entry(); self.pose_entry.set_text("default"); self.pose_entry.set_width_chars(8)
         self.pose_entry.connect("activate", lambda w: self.canvas.grab_focus()); bar.append(self.pose_entry)
+        from .keydraw import pose_menu
+        bar.append(pose_menu(self))
         save = Gtk.Button(); save.add_css_class("suggested-action")
         sb = Gtk.Box(spacing=4); sb.append(icon_image("save", 14, "#ffffff")); sb.append(Gtk.Label(label=tr("Guardar pose")))
         save.set_child(sb); save.connect("clicked", lambda _: self._save_pose()); bar.append(save)
@@ -998,6 +1000,9 @@ class PaintEditor(Gtk.Window):
     # ── guardar pose ─────────────────────────────────────────────────────────
     def _save_pose(self):
         pose = self.pose_entry.get_text().strip() or "default"
+        from .keydraw import save_if_key
+        if save_if_key(self, pose, self.canvas.to_pil(self._range()[0])):
+            return
         s = self.canvas.scene; fps = s.fps
         from ..core import image_processor as importer
         n = len(self._range())

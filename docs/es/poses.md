@@ -103,23 +103,35 @@ hasta la pata. Ejemplo completo: `python tools/pets/keycat.py --pack gato.alpack
 
 ### Un dibujo por tecla, mouse o tableta de dibujo
 
-- **`keys/`**: un dibujo por tecla, en el mismo lienzo, con la pata pulsando
-  esa tecla (y la tecla ya pintada). Los nombres son los de BongoCat:
-  `KeyQ.png`, `Num1.png`, `Space.png`, `Enter.png`, `UpArrow.png`… Mientras se
-  ve, se oculta la pata en reposo (`paw`). Las teclas sin dibujo usan el de la
-  más parecida.
-- **La otra mano** puede usar el mouse o una tableta de dibujo. Si la mascota
-  trae las dos, en el panel se elige **Usa: Teclado y mouse / Teclado y
-  tableta de dibujo**; si trae una sola, esa.
-  - Mouse: capas `mouse` (normal / clic izquierdo / clic derecho) y
-    `mousepad` (la alfombrilla, opcional).
-  - Tableta: capas `pen` (la mano con la pluma: normal / apretando) y
-    `tablet`, más en `rig`: `tablet` (las 4 esquinas de la zona donde dibuja),
-    `pen_tip` (la punta de la pluma) y `buttons` (`{"1": [x0,y0,x1,y1],
-    "3": […]}`, se encienden con cada botón). Lo que mueves con el mouse se
-    dibuja en la tableta y se va borrando solo.
-- El cartel cuenta teclas y clics, y mientras tecleas, las **teclas por
-  segundo**.
+- **Un dibujo por tecla** (`keys/`): en el mismo lienzo, la mascota con la
+  pata pulsando esa tecla (y la tecla ya pintada). Los nombres son los de
+  BongoCat: `KeyQ`, `Num1`, `Space`, `Enter`, `UpArrow`… Mientras se ve, se
+  oculta la pata en reposo (`paw`). Las teclas sin dibujo usan el de la más
+  parecida. `keylit/` (opcional) es solo la tecla encendida: así se iluminan
+  varias a la vez cuando tecleas rápido. Tres formas de crearlos:
+  - en el editor, guardando la pose como **`keys/KeyQ`** (o `keys/q`,
+    `keys/space`, `keys/7`; `keylit/KeyQ` para la tecla encendida);
+  - en su tarjeta, **⋯ → «🖼 Cargar un dibujo por tecla…»** y eliges una
+    carpeta con `KeyQ.png`, `Space.png`… (y si quieres una subcarpeta `keylit/`);
+  - al **Importar carpeta**, con subcarpetas `keys/` y `keylit/` junto a las poses.
+- **Dos animaciones a elegir.** Si la mascota trae las dos, en el panel
+  (**⋯ → Usa:**) eliges **Teclado y mouse** o **Tableta de dibujo**; si trae
+  una sola, esa.
+  - *Teclado y mouse*: `keyboard` (el teclado, opcional: si lo dibujas aparte
+    se esconde en la otra animación), `paw` y `keys/`, `mouse` (normal / clic
+    izquierdo / clic derecho) y `mousepad` (la alfombrilla, opcional).
+  - *Tableta de dibujo* (sin teclado): `tablet` (la tableta), `pen` (la mano
+    con la pluma en el centro de la zona: normal / apretando) y `paw_tablet`
+    (la otra mano sobre los botones: apoyada / pulsando, opcional). Luego, en
+    su tarjeta, **⋯ → «✎ Marcar la tableta de su dibujo…»**: marcas las 4
+    esquinas de la zona donde se dibuja, la punta de la pluma y (opcional)
+    los botones del clic izquierdo/derecho y los que pulsa la otra mano al
+    teclear. Lo que mueves con el mouse se dibuja en la tableta y se va
+    borrando solo; cada tecla enciende uno de esos botones.
+- En el editor, el botón **▾** junto a «Pose» lista todas estas capas con su
+  consejo.
+- El tamaño se cambia como en cualquier mascota (**⋯ → Tamaño**); todo crece
+  junto.
 
 ### Modelos de BongoCat
 
