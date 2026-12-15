@@ -350,7 +350,7 @@ LAYOUT_LABELS = {"60": N_("Teclado completo (5 filas)"),
                  "compact": N_("Compacto: números, letras y espacio"),
                  "letters": N_("Solo letras y espacio")}
 # teclas que no están dibujadas: se iluminan en la más parecida
-ALIAS = {1: 41, 111: 14, 110: 14, 102: 14, 107: 28, 104: 14, 109: 28,
+ALIAS = {86: 42, 69: 14, 1: 41, 111: 14, 110: 14, 102: 14, 107: 28, 104: 14, 109: 28,
          **{59 + i: 2 + i for i in range(10)}, 87: 12, 88: 13,        # F1-F12 → fila de números
          103: 127, 108: 127, 105: 126, 106: 97,                        # flechas → abajo a la derecha
          96: 28, 98: 53, 55: 9, 74: 12, 78: 13, 83: 52,                # teclado numérico
@@ -420,6 +420,7 @@ def key_cell(cells, code, layout="60"):
 
 # ═════════════════════ un dibujo por tecla (al estilo BongoCat) ═══════════════
 KEYS_DIR = "keys"
+KEYLIT_DIR = "keylit"     # opcional: SOLO la tecla encendida (varias a la vez al teclear rápido)
 KEY_NAMES = {
     **{c: "Key" + ch for c, ch in zip(range(16, 26), "QWERTYUIOP")},
     **{c: "Key" + ch for c, ch in zip(range(30, 39), "ASDFGHJKL")},

@@ -14,6 +14,7 @@ import os
 import struct
 import time
 import types
+from pathlib import Path
 
 import pytest
 from gi.repository import GLib
@@ -630,3 +631,20 @@ def test_import_bongocat_models_folder(tmp_path, monkeypatch):
     assert counter.resources(kb) == {"keys"} and counter.missing(kb) is None
     assert (paths.ANIMATIONS_DIR / kb["id"] / "keys" / "UpArrow.png").is_file()
     assert counter.key_image(103, set(kb["key_images"])) == "UpArrow"
+
+
+def test_fast_typing_keeps_every_pressed_key_lit(tmp_path):
+    from PIL import Image
+    o = _rig_pet(tmp_path)
+    for sub in ("keys", "keylit"):
+        (tmp_path / sub).mkdir()
+        for n in ("KeyQ", "KeyW", "KeyE"):
+            Image.new("RGBA", (100, 50), (0, 200, 255, 255)).save(tmp_path / sub / f"{n}.png")
+    o._load_texture = lambda f: "tex:" + Path(f).parent.name + "/" + Path(f).stem
+    o._rig = None
+    for code in (16, 17, 18):                     # Q W E seguidas
+        o.counter_hit("key", 0, None, code)
+    texs = [l[1] for l in o._paintable.layers if l[0] == "tex"]
+    assert {"tex:keylit/KeyQ", "tex:keylit/KeyW", "tex:keylit/KeyE"} <= set(texs)
+    assert "tex:keys/KeyE" in texs and "tex:keys/KeyQ" not in texs   # la pata, solo en la última
+    assert counter.key_image(86, {"ShiftLeft"}) == "ShiftLeft"          # la tecla «<»

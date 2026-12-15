@@ -105,6 +105,7 @@ class PoseLoaderMixin:
         for sub in sorted(p for p in base.iterdir() if p.is_dir()):
             normals += sorted(sub.glob("frame_*.png"))
         normals += sorted((base / "keys").glob("*.png"))     # dibujos por tecla (Contador)
+        normals += sorted((base / "keylit").glob("*.png"))
         if not normals:
             return
         box = None

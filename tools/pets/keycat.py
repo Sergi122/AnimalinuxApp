@@ -512,6 +512,17 @@ def key_frames():
     return {_c.KEY_NAMES[c]: key_frame(c) for c in KEYS if c in _c.KEY_NAMES}
 
 
+def lit_frame(code):
+    """Solo la tecla encendida (keylit/): varias a la vez al teclear rápido."""
+    im = new()
+    cap(im, code, lit=True)
+    return im
+
+
+def lit_frames():
+    return {_c.KEY_NAMES[c]: lit_frame(c) for c in KEYS if c in _c.KEY_NAMES}
+
+
 def rig(k=1):
     def Pt(p):
         return [round(p[0] * k, 2), round(p[1] * k, 2)]
@@ -542,6 +553,8 @@ def pack(path):
                 z.writestr(f"poses/{name}/frame_{i:04d}.png", png(im))
         for name, im in key_frames().items():
             z.writestr(f"keys/{name}.png", png(im))
+        for name, im in lit_frames().items():
+            z.writestr(f"keylit/{name}.png", png(im))
 
 
 # ─────────────────────────── revisión ──────────────────────────────────────

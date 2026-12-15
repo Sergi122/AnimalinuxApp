@@ -36,6 +36,7 @@ PAW_AT = 0.2             # la punta de la pata apoya arriba de la tecla: la letr
 MOUSE_SPAN = (1400.0, 800.0)  # cuentas de ratón ≈ una pantalla: la mano va donde está tu cursor
 TICK_MS = 16
 KEY_HOLD_S = 0.16        # cuánto se ve el dibujo de la tecla pulsada
+LIT_S = 0.35             # cuánto queda encendida cada tecla (keylit/), aunque teclees rápido
 TRAIL_S = 1.8            # cuánto tarda en borrarse lo que dibuja en la tableta
 TRAIL_RGB = (0.35, 0.95, 1.0)
 TRAIL_W = 0.006          # grosor del trazo (fracción del ancho)
@@ -71,6 +72,8 @@ class CounterMixin:
         quad = _c.keyboard_quad(self.anim)
         kdir = Path(self._frames_dir) / _c.KEYS_DIR
         knames = {f.stem: f for f in kdir.glob("*.png")} if kdir.is_dir() else {}
+        ldir = Path(self._frames_dir) / _c.KEYLIT_DIR
+        lnames = {f.stem: f for f in ldir.glob("*.png")} if ldir.is_dir() else {}
         if not (paw or mouse or quad or knames):
             self._rig = False
             return False
@@ -102,6 +105,7 @@ class CounterMixin:
             "split": (sum((b[0] + b[2]) / 2 for b in cells.values()) / len(cells)) if cells else 0.5,
             # un dibujo por tecla (carpeta keys/): se cargan al usarlos
             "kfiles": knames, "ktex": {}, "kshow": None, "kuntil": 0.0,
+            "lfiles": lnames, "ltex": {}, "lit": {},    # teclas encendidas (nombre → hasta)
             # tableta (opcional): la pluma dibuja donde mueves el mouse
             "tablet": ([self._frac(*p) for p in rig["tablet"]]
                        if dev == "tablet" and _quad_ok(rig.get("tablet")) else None),
@@ -260,6 +264,11 @@ class CounterMixin:
             if box:
                 layers.append(("glow", GLOW) + tuple(box))
                 rings.append(("ring", RING) + tuple(box))
+        for name, until in list(r["lit"].items()):
+            if until < now:
+                del r["lit"][name]
+            elif r["ltex"].get(name) is not None:
+                layers.append(("tex", r["ltex"][name], 0.0, 0.0))
         typing_left = bool(r["pawl"]) and r["pl_on"]
         kshow = r["kshow"] if r["kshow"] is not None and now < r["kuntil"] else None
         if r["mouse"]:
@@ -315,7 +324,7 @@ class CounterMixin:
         if not r:
             return False
         now = time.monotonic()
-        busy = bool(r["glows"]) or now < r["paw_down"] or now < r["pl_down"]
+        busy = bool(r["glows"]) or bool(r["lit"]) or now < r["paw_down"] or now < r["pl_down"]
         if r["kshow"] is not None:
             if now < r["kuntil"]:
                 busy = True
@@ -367,6 +376,10 @@ class CounterMixin:
             if tex is None:
                 tex = self._load_texture(r["kfiles"][name])
                 r["ktex"][name] = tex
+            if name in r["lfiles"]:
+                if name not in r["ltex"]:
+                    r["ltex"][name] = self._load_texture(r["lfiles"][name])
+                r["lit"][name] = now + LIT_S
             if tex is not None:
                 r["kshow"], r["kuntil"] = tex, now + KEY_HOLD_S
                 self._rig_render()
@@ -484,7 +497,7 @@ class CounterMixin:
             return
         rigged = (self._rig_key(code) if kind == "key" else
                   self._rig_click(code or 1) if kind == "click" else False)
-        if kind == "key":
+        if kind == "key" and self.anim.get("kps", False):
             self._kps_note()
         if rigged and kind == "key" and self._rig.get("cells"):
             label = None                        # la tecla ya se ve en el teclado dibujado
@@ -568,7 +581,7 @@ class CounterMixin:
         from ..core import counter as _c
         self._counter_vals = (keys, clicks)
         text = _c.sign_text(_c.resources(self.anim), keys, clicks)
-        if self.anim.get("kps", True) and "keys" in _c.resources(self.anim):
+        if self.anim.get("kps", False) and "keys" in _c.resources(self.anim):
             kps = self._kps_value()
             if kps > 0:
                 text += "  ·  %.1f/s" % kps

@@ -84,8 +84,9 @@ def export_pack(library, anim_id, dest_path):
         for pose, files in poses_found.items():
             for f in files:
                 z.write(f, f"poses/{pose}/{f.name}")
-        for f in sorted((frames_dir / "keys").glob("*.png")):     # un dibujo por tecla
-            z.write(f, f"keys/{f.name}")
+        for sub in ("keys", "keylit"):          # un dibujo por tecla (+ la tecla encendida sola)
+            for f in sorted((frames_dir / sub).glob("*.png")):
+                z.write(f, f"{sub}/{f.name}")
     return dest_path
 
 
@@ -134,6 +135,7 @@ def import_pack(library, pack_path):
         try:
             _extract_poses(z, poses, frames_dir)
             key_images = _extract_keys(z, frames_dir)
+            _extract_keys(z, frames_dir, "keylit")
         except BaseException:
             # un pack dañado a mitad (descarga cortada…) no debe dejar una
             # carpeta huérfana en la biblioteca
@@ -192,19 +194,20 @@ def _extract_poses(z, poses, frames_dir):
 _KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,23}")
 
 
-def _extract_keys(z, frames_dir):
-    """keys/<Tecla>.png → un dibujo por tecla (Contador al estilo BongoCat).
+def _extract_keys(z, frames_dir, sub="keys"):
+    """keys/<Tecla>.png → un dibujo por tecla (Contador al estilo BongoCat);
+    keylit/<Tecla>.png → solo la tecla encendida (opcional).
     Solo nombres sencillos (KeyA, Num1, Space…) y PNG de verdad."""
     names = []
     for n in sorted(z.namelist()):
-        if not (n.startswith("keys/") and n.endswith(".png")):
+        if not (n.startswith(sub + "/") and n.endswith(".png")):
             continue
-        stem = n[5:-4]
+        stem = n[len(sub) + 1:-4]
         if not _KEY_RE.fullmatch(stem) or len(names) >= 160:
             continue
         data = z.read(n)
         _check_png(data)
-        d = frames_dir / "keys"
+        d = frames_dir / sub
         d.mkdir(exist_ok=True)
         (d / f"{stem}.png").write_bytes(data)
         names.append(stem)
@@ -214,7 +217,7 @@ def _extract_keys(z, frames_dir):
 def _finish_import(frames_dir):
     # generar espejados de cada pose (para mirar a la izquierda en modo Vida)
     importer.ensure_flipped(frames_dir)
-    for sub in [p for p in frames_dir.iterdir() if p.is_dir() and p.name != "keys"]:
+    for sub in [p for p in frames_dir.iterdir() if p.is_dir() and p.name not in ("keys", "keylit")]:
         importer.ensure_flipped(sub)
 
 
