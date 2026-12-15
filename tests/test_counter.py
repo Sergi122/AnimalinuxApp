@@ -165,9 +165,11 @@ def test_grant_command_uses_pkexec_and_passes_user_as_argument():
 class _Feel:
     def __init__(self):
         self.running = False
+        self.want = frozenset()
 
-    def start(self):
+    def start(self, want=None):
         self.running = True
+        self.want = frozenset(want or ())
 
     def stop(self):
         self.running = False
@@ -324,3 +326,21 @@ def test_music_dance_is_only_now_and_then(monkeypatch):
     assert 60 < danced < 180                                # ~30 %, no siempre
     p._dance_rest_until = 2000.0                            # acaba de bailar
     assert not any(pick() for _ in range(50))
+
+
+def test_only_the_needed_resource_is_listened(monkeypatch, tmp_path):
+    clicks = _DirPet("counter", ("default", "click"))
+    c = _director(monkeypatch, [clicks], tmp_path)
+    c.apply_input()
+    assert c.feel.want == {"clicks"}                # solo mouse: el teclado ni se abre
+    c.manager.mascots[5] = _DirPet("counter", ("default", "key"))
+    c.apply_input()
+    assert c.feel.want == {"keys", "clicks"}
+
+
+def test_reader_opens_only_wanted_devices():
+    f = inputfeel.InputFeel(lambda n, c: None, lambda b: None)
+    f.want = frozenset({"clicks"})
+    assert f._wants_kind("mouse") and not f._wants_kind("kbd")
+    f.want = frozenset({"keys"})
+    assert f._wants_kind("kbd") and not f._wants_kind("mouse")

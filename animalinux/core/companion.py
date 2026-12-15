@@ -184,10 +184,12 @@ class Companion:
     def apply_input(self):
         """Prende la escucha del teclado/mouse SOLO si alguna mascota Contador
         del escritorio la usa (y no estás en «no molestar»); si no, la apaga."""
-        want = bool(self.counter_needs()) and not self.dnd
-        if want and not self.feel.running:
-            self.feel.start()
-        elif not want and self.feel.running:
+        need = self.counter_needs() if not self.dnd else set()
+        if need and self.feel.running and set(self.feel.want) != need:
+            self.feel.stop()                    # cambió lo que se pide: solo eso
+        if need and not self.feel.running:
+            self.feel.start(need)
+        elif not need and self.feel.running:
             self.feel.stop()
         self.refresh_counters()
 

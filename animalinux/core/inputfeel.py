@@ -113,6 +113,9 @@ class InputFeel:
     el hilo principal de GTK, agrupados (nunca más de ~33 por segundo)."""
 
     def __init__(self, on_keys, on_click):
+        # qué recursos se piden: {"keys", "clicks"}. Con solo «clicks» ni
+        # siquiera se abren los teclados (ver core/companion.apply_input)
+        self.want = frozenset({"keys", "clicks"})
         self._on_keys = on_keys
         self._on_click = on_click
         self._lock = threading.Lock()
@@ -138,7 +141,9 @@ class InputFeel:
         return self.reason, None
 
     # ── arranque / parada ────────────────────────────────────────────────
-    def start(self):
+    def start(self, want=None):
+        if want is not None:
+            self.want = frozenset(want)
         if self.running:
             return True
         self._stop.clear()
@@ -186,6 +191,10 @@ class InputFeel:
         if self._flush_id:
             GLib.source_remove(self._flush_id)
             self._flush_id = 0
+
+    def _wants_kind(self, kind):
+        """Teclados solo si se piden teclas; ratones solo si se piden clics."""
+        return ("keys" if kind == "kbd" else "clicks") in self.want
 
     def restart(self):
         self.stop()
@@ -244,8 +253,8 @@ class InputFeel:
                 if now >= next_scan:          # teclados/ratones enchufados después
                     next_scan = now + 3.0
                     known = set(fds.values())
-                    for path, _kind in list_devices():
-                        if path in known:
+                    for path, kind in list_devices():
+                        if path in known or not self._wants_kind(kind):
                             continue
                         try:
                             fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)] = path
@@ -281,8 +290,9 @@ class InputFeel:
                         if typ != EV_KEY or value != 1:      # solo al bajar (sin repeticiones)
                             continue
                         if code in BTN_MOUSE:
-                            self._click(BTN_MOUSE[code])
-                        elif _is_key(code):
+                            if "clicks" in self.want:
+                                self._click(BTN_MOUSE[code])
+                        elif _is_key(code) and "keys" in self.want:
                             self._key(code)
         finally:
             for fd in fds:
@@ -303,7 +313,8 @@ class InputFeel:
                 return
             root = d.screen().root
             root.xinput_select_events([(xinput.AllMasterDevices,
-                                        xinput.RawKeyPressMask | xinput.RawButtonPressMask)])
+                                        (xinput.RawKeyPressMask if "keys" in self.want else 0)
+                                        | (xinput.RawButtonPressMask if "clicks" in self.want else 0))])
             d.flush()
             xfd = d.fileno()
             while not self._stop.is_set():
@@ -344,9 +355,10 @@ class InputFeel:
             now = (lii.dwTime, pt.x, pt.y, buttons)
             keys, clicks = win32_step(state, now)
             state = now
-            for b in clicks:
-                self._click(b)
-            if keys:
+            if "clicks" in self.want:
+                for b in clicks:
+                    self._click(b)
+            if keys and "keys" in self.want:
                 self._key(None)
 
 
