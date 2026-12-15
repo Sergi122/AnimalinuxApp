@@ -28,6 +28,18 @@ if [ ! -f build/ort/onnxruntime.dll ]; then
     rm -rf build/ort && mkdir -p build/ort
     unzip -j -o -q build/wheels/$ORT.zip "$ORT/lib/onnxruntime.dll" "$ORT/lib/onnxruntime_providers_shared.dll" "$ORT/LICENSE" -d build/ort
 fi
+# onnxruntime.dll necesita el runtime de Visual C++ (MSVCP140, VCRUNTIME140…),
+# que un Windows recién instalado NO trae: van al lado de la DLL (copia local
+# permitida por Microsoft). Salen del wheel msvc-runtime (DLL firmadas por
+# Microsoft), con huella fija.
+if [ ! -f build/ort/vcruntime140_1.dll ]; then
+    VC=msvc_runtime-14.51.36231-cp314-cp314-win_amd64.whl
+    curl -fL -o build/wheels/$VC https://files.pythonhosted.org/packages/57/99/0571bb13baed5596b7b941254a51ed1bb70fa81e6f8d2bac25b104a84aa3/$VC
+    echo "55a017355394fa78f87dbab6967cf2131398671ca0a77f8c97dadfc6c6f3de38  build/wheels/$VC" | sha256sum -c
+    for d in msvcp140 msvcp140_1 vcruntime140 vcruntime140_1; do
+        unzip -j -o -q build/wheels/$VC "msvc_runtime-14.51.36231.data/data/Scripts/$d.dll" -d build/ort
+    done
+fi
 ANIMALINUX_ORT_LIB="$(cygpath -w "$PWD/build/ort/onnxruntime.dll")" python -c "
 from animalinux.core import ort_capi; ort_capi.api()
 print('onnxruntime (C) OK')"
