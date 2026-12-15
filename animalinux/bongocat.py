@@ -39,8 +39,7 @@ def _res(folder):
     return None
 
 
-def models(folder):
-    """Carpetas de modelo dentro de folder (ella misma o sus hijas)."""
+def _candidates(folder):
     folder = Path(folder)
     if _res(folder):
         return [folder]
@@ -49,8 +48,28 @@ def models(folder):
     return [d for d in sorted(folder.iterdir()) if d.is_dir() and _res(d)]
 
 
+def is_gamepad(model):
+    """El modelo «gamepad» dibuja botones de mando (DpadUp, South…), no
+    teclas: AnimaLinux solo escucha teclado y mouse, así que nunca se movería."""
+    from .core.counter import KEY_NAMES
+    res = _res(model)
+    known = set(KEY_NAMES.values())
+    stems = {f.stem for kd in KEY_DIRS if (res / kd).is_dir() for f in (res / kd).glob("*.png")}
+    return bool(stems) and not (stems & known)
+
+
+def models(folder):
+    """Carpetas de modelo (de teclado) dentro de folder (ella misma o sus hijas)."""
+    return [d for d in _candidates(folder) if not is_gamepad(d)]
+
+
+def skipped(folder):
+    """Modelos que se dejan fuera (los de mando)."""
+    return [d for d in _candidates(folder) if is_gamepad(d)]
+
+
 def is_bongocat(folder):
-    return bool(models(folder))
+    return bool(_candidates(folder))
 
 
 def edge_fade(im, px=40):
@@ -280,5 +299,7 @@ def import_bongocat(library, folder, fps=8, name=None):
     """[(anim_id, nombre)] — uno por modelo encontrado."""
     found = models(folder)
     if not found:
+        if skipped(folder):
+            raise RuntimeError(tr("Ese modelo de BongoCat es para mando (gamepad); AnimaLinux solo escucha el teclado y el mouse."))
         raise RuntimeError(tr("No es un modelo de BongoCat."))
     return [_import_one(library, m, fps, name if len(found) == 1 else None) for m in found]

@@ -158,8 +158,7 @@ def counter_page():
         gw.body(tr("Con los PNG listos (todos del mismo tamaño), ordénalos así y usa «⬇ Importar → 📁 Desde mi PC → Carpeta de mascota…». Sin «walk», la app la reconoce como Contador. Solo necesitas las capas de la animación que quieras.")),
         _folder_tree(COUNTER_FOLDER, "📁 mi_contador/"),
         gw.note(tr("Los nombres de las teclas son los de BongoCat: KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Las teclas sin dibujo usan el de la más parecida.")),
-        gw.note(tr("¿Tienes modelos de BongoCat? Importa su carpeta (la que tiene resources/cover.png) con «Carpeta de mascota…» y se usan su dibujo y sus teclas.")),
-        gw.note(tr("Ejemplo completo para estudiar: el «Gato tecleador» (python tools/pets/keycat.py --pack gato.alpack).")),
+        gw.note(tr("¿Quieres un ejemplo listo? Los modelos de BongoCat se importan tal cual con «Carpeta de mascota…»: descarga github.com/ayangweb/BongoCat y elige su carpeta resources/models (trae «keyboard» y «standard»; «gamepad» es para mando y se omite).")),
     ])
 
 

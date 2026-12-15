@@ -118,6 +118,10 @@ def import_folder(library, folder, fps=8, name=None):
         if len(pets) > 1:
             problemas["_general"] = [tr("Modelos de BongoCat: se importaron {n} mascotas ({nombres}).",
                                         n=len(pets), nombres=", ".join(n for _, n in pets))]
+        if bongocat.skipped(folder):
+            problemas.setdefault("_general", []).append(
+                tr("Se omitió «{nombre}»: es para mando (gamepad) y AnimaLinux solo escucha el teclado y el mouse.",
+                   nombre=", ".join(d.name for d in bongocat.skipped(folder))))
         return pets[0][0], problemas
     poses = scan_folder(folder)
     if not poses:

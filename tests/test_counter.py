@@ -717,3 +717,27 @@ def test_counter_rest_layers_follow_the_chosen_animation():
                       "paw_tablet"], "rig": {"tablet": [[0, 0], [9, 0], [9, 9], [0, 9]]}}
     assert c.rest_layers(anim, "mouse") == ["mousepad", "keyboard", "mouse", "paw"]
     assert c.rest_layers(anim, "tablet") == ["tablet", "pen", "paw_tablet"]
+
+
+def test_bongocat_gamepad_model_is_skipped(tmp_path, monkeypatch):
+    from PIL import Image
+    import pytest
+    from animalinux import paths, folderimport, bongocat
+    from animalinux.core.library import Library
+    monkeypatch.setattr(paths, "ANIMATIONS_DIR", tmp_path / "anims")
+    monkeypatch.setattr(paths, "LIBRARY_FILE", tmp_path / "lib.json")
+    root = tmp_path / "models"
+    for m, keys in (("keyboard", {"left-keys": ["KeyA"]}),
+                    ("gamepad", {"left-keys": ["DpadUp"], "right-keys": ["South"]})):
+        res = root / m / "resources"
+        for kd, names in keys.items():
+            (res / kd).mkdir(parents=True)
+            for n in names:
+                Image.new("RGBA", (40, 30), (0, 200, 255, 255)).save(res / kd / f"{n}.png")
+        Image.new("RGBA", (40, 30), (255, 255, 255, 255)).save(res / "cover.png")
+    lib = Library()
+    aid, probs = folderimport.import_folder(lib, root)
+    assert [a["name"] for a in lib.animations.values()] == ["BongoCat · keyboard"]
+    assert any("gamepad" in p for p in probs["_general"])
+    with pytest.raises(RuntimeError, match="gamepad"):
+        bongocat.import_bongocat(lib, root / "gamepad")
