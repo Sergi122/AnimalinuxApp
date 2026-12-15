@@ -178,7 +178,20 @@ TIPS = {
     "tablet": {
         "titulo": N_("La tableta de dibujo (capa, opcional)"),
         "frames": 1,
-        "tips": [N_("Solo la tableta, sobre la mesa y en su sitio: se ve cuando eliges «Teclado y tableta de dibujo».")],
+        "tips": [N_("Solo la tableta, sobre la mesa y en su sitio: se ve cuando eliges «Tableta de dibujo».")],
+    },
+    "paw_tablet": {
+        "titulo": N_("La otra mano en la tableta (capa, opcional)"),
+        "frames": 2,
+        "tips": [
+            N_("Con «Tableta de dibujo» no hay teclado: esta mano descansa sobre los botones de la tableta."),
+            N_("Cuadro 1: apoyada. Cuadro 2: pulsando (cuando tecleas)."),
+        ],
+    },
+    "keyboard": {
+        "titulo": N_("El teclado (capa, opcional)"),
+        "frames": 1,
+        "tips": [N_("Dibuja el teclado aparte (no en «default») y se esconderá cuando elijas «Tableta de dibujo».")],
     },
 }
 

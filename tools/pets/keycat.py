@@ -97,9 +97,12 @@ def rect(u0, v0, u1, v1):
 
 
 PAD_Q = rect(66, 10, 206, 70)
-TAB_Q = rect(56, 6, 214, 76)
-AREA_Q = rect(66, 14, 180, 68)                  # zona activa (donde dibuja)
-BTN_Q = {1: rect(188, 16, 204, 34), 3: rect(188, 42, 204, 60)}
+# tableta de dibujo (modo «Tableta de dibujo», sin teclado): grande, al centro
+TAB_Q = rect(128, 5, 384, 84)
+AREA_Q = rect(140, 13, 318, 77)                 # zona activa (donde dibuja)
+BTN_Q = {1: rect(330, 12, 350, 28), 3: rect(354, 12, 374, 28)}      # clic izq. / der.
+KEYBTN_Q = [rect(330, 32, 350, 48), rect(354, 32, 374, 48)]          # los pulsa al teclear
+PAWT_REST = P(352, 40)                          # la otra mano, sobre esos botones
 KB_Q = rect(232, 7, 442, 79)                    # el teclado (con su marco)
 KEYS_Q = rect(237, 11, 437, 75)                 # la zona de las teclas
 # las 4 esquinas EN SU ORDEN (arriba-izq. del teclado = Esc visto por el gato)
@@ -110,7 +113,9 @@ ROT = math.degrees(math.atan2(-(QUAD[1][1] - QUAD[0][1]), QUAD[1][0] - QUAD[0][0
 HAND = P(138, 34)                               # la mano en reposo (mouse y pluma)
 MOUSE_AT = (HAND[0] - 1, HAND[1] + 9)
 PEN_REST = _c._lerp_quad(AREA_Q, 0.5, 0.5)
+PEN_HAND = (PEN_REST[0] + 13, PEN_REST[1] - 15)
 SHOULDER = (146, 124)
+SHOULDER_T = (166, 126)                         # el hombro de la pluma (modo tableta)
 PAW_REST = (322, 120)
 
 FONT = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 9)
@@ -349,10 +354,14 @@ def keyboard(im):
 
 
 def scene(i):
+    """El gato y la mesa; el teclado va en su capa (se esconde con la tableta)."""
     im = cat(i)
     im.alpha_composite(table())
-    keyboard(im)
     return im
+
+
+def keyboard_layer():
+    return keyboard(new())
 
 
 # ─────────────────────────── alfombrilla, mouse, tableta, pluma ────────────
@@ -377,7 +386,7 @@ def tablet():
     q = TAB_Q
     poly(d, [q[3], q[2], (q[2][0], q[2][1] + 4), (q[3][0], q[3][1] + 4)], (30, 32, 44, 255))
     poly(d, q, TAB)
-    poly(d, [q[0], q[1], P(214, 9), P(56, 9)], TAB_L)
+    poly(d, [q[0], q[1], P(384, 8), P(128, 8)], TAB_L)
     im.alpha_composite(outline(body))
     d = ImageDraw.Draw(im)
     poly(d, AREA_Q, TAB_AREA)
@@ -388,16 +397,17 @@ def tablet():
         p = [_c._lerp_quad(AREA_Q, f, 0), _c._lerp_quad(AREA_Q, 1, f),
              _c._lerp_quad(AREA_Q, 1 - f, 1), _c._lerp_quad(AREA_Q, 0, 1 - f)][min(side, 3)]
         d.point((round(p[0]), round(p[1])), fill=hsv(0.5 + u, 0.55, 1.0))
-    for bq in BTN_Q.values():
+    for bq in list(BTN_Q.values()) + KEYBTN_Q:
         poly(d, bq, TAB_AREA, PEN_L)
-    lp = P(60, 70)
+    lp = P(134, 80)
     d.point((round(lp[0]), round(lp[1])), fill=LIT)
     return im
 
 
 def btn_box(b):
-    xs = [p[0] for p in BTN_Q[b]]
-    ys = [p[1] for p in BTN_Q[b]]
+    q = BTN_Q[b] if isinstance(b, int) else b
+    xs = [p[0] for p in q]
+    ys = [p[1] for p in q]
     return [min(xs) + 2, min(ys) + 2, max(xs) - 2, max(ys) - 2]
 
 
@@ -497,10 +507,28 @@ def key_frame(code):
     return above_edge(im, -14)              # el brazo nace detrás del borde (dentro del gato)
 
 
+def paw_tablet(down=False):
+    """La otra mano, apoyada en los botones de la tableta (pulsa al teclear)."""
+    x, y = PAWT_REST
+    y += 2 if down else 0
+    sx = x + 8
+    im = limb(curve((sx, edge_y(sx) - 8), (sx + 4, (edge_y(sx) + y) / 2), (x + 2, y - 6)), 30, 22)
+    ell(ImageDraw.Draw(im), x, y - 2, 12, 9, FUR)
+    im = outline(im)
+    paw_top(ImageDraw.Draw(im), x, y - 3)
+    if down:
+        d = ImageDraw.Draw(im)
+        for dx, dy in ((-16, 0), (16, 0), (-18, -5), (18, -5)):
+            d.point((round(x + dx), round(y + dy)), fill=LIT)
+    return above_edge(im, -12)
+
+
 def frames():
     return {
         "default": [scene(i) for i in range(8)],
+        "keyboard": [keyboard_layer()],
         "paw": [rest_paw()],
+        "paw_tablet": [paw_tablet(False), paw_tablet(True)],
         "mouse": [mouse_frame(0), mouse_frame(1), mouse_frame(3)],
         "mousepad": [mousepad()],
         "pen": [pen_frame(False), pen_frame(True)],
@@ -530,6 +558,9 @@ def rig(k=1):
         "tablet": [Pt(p) for p in AREA_Q],
         "pen_tip": Pt(PEN_REST),
         "buttons": {str(b): [round(v * k, 2) for v in btn_box(b)] for b in BTN_Q},
+        "key_buttons": [[round(v * k, 2) for v in btn_box(q)] for q in KEYBTN_Q],
+        "tablet_arm": {"shoulder": Pt(SHOULDER_T), "width": 22 * k, "bend": 8 * k,
+                       "wrist": Pt((PEN_HAND[0] + 3, PEN_HAND[1] - 2))},
         "mouse_arm": {"shoulder": Pt(SHOULDER), "width": 22 * k, "bend": 8 * k,
                       "wrist": Pt((HAND[0] + 4, HAND[1] - 2))},
         "mouse_range": [30 * k, 14 * k],
@@ -569,8 +600,10 @@ def preview(code=None, dev="mouse", pos=(0.0, 0.0), btn=0, trail=(), k=2):
     im = F["default"][0].copy()
     if dev == "mouse":
         im.alpha_composite(F["mousepad"][0])
+        im.alpha_composite(F["keyboard"][0])
         ox, oy = pos[0] * 30, pos[1] * 14
         layer = F["mouse"][{0: 0, 1: 1, 3: 2}[btn]]
+        sh, wr = SHOULDER, (HAND[0] + 4, HAND[1] - 2)
     else:
         im.alpha_composite(F["tablet"][0])
         px, py = _c._lerp_quad(AREA_Q, (pos[0] + 1) / 2, (pos[1] + 1) / 2)
@@ -581,13 +614,19 @@ def preview(code=None, dev="mouse", pos=(0.0, 0.0), btn=0, trail=(), k=2):
         if btn:
             ImageDraw.Draw(im).rectangle(btn_box(btn), fill=(110, 236, 250, 220))
         layer = F["pen"][1 if btn else 0]
-    wx, wy = HAND[0] + 4 + ox, HAND[1] - 2 + oy
-    c = ((SHOULDER[0] + wx) / 2 - 6, (SHOULDER[1] + wy) / 2 + 6)
-    im.alpha_composite(outline(limb(curve(SHOULDER, c, (wx, wy)), 22)))
+        sh, wr = SHOULDER_T, (PEN_HAND[0] + 3, PEN_HAND[1] - 2)
+        if code is not None:
+            ImageDraw.Draw(im).rectangle(btn_box(KEYBTN_Q[code % 2]), fill=(110, 236, 250, 220))
+    wx, wy = wr[0] + ox, wr[1] + oy
+    c = ((sh[0] + wx) / 2 - 6, (sh[1] + wy) / 2 + 6)
+    im.alpha_composite(outline(limb(curve(sh, c, (wx, wy)), 22)))
     lay = new()
     lay.alpha_composite(layer, (round(ox), round(oy)))
     im.alpha_composite(lay)
-    im.alpha_composite(F["paw"][0] if code is None else key_frame(code))
+    if dev == "mouse":
+        im.alpha_composite(F["paw"][0] if code is None else key_frame(code))
+    else:
+        im.alpha_composite(F["paw_tablet"][1 if code is not None else 0])
     return im.resize((W * k, H * k), Image.NEAREST)
 
 

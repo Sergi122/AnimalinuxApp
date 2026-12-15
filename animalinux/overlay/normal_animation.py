@@ -785,6 +785,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if frames:
             self._index %= len(frames)
             self._paintable.set_texture(frames[self._index])
+        if self.mode == "counter" and getattr(self, "_rig", None):
+            self.rig_reset()          # patas, teclas y tableta, también a la nueva resolución
         return False
 
     def set_mode(self, mode):

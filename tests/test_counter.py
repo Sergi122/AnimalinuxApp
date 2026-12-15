@@ -648,3 +648,13 @@ def test_fast_typing_keeps_every_pressed_key_lit(tmp_path):
     assert {"tex:keylit/KeyQ", "tex:keylit/KeyW", "tex:keylit/KeyE"} <= set(texs)
     assert "tex:keys/KeyE" in texs and "tex:keys/KeyQ" not in texs   # la pata, solo en la última
     assert counter.key_image(86, {"ShiftLeft"}) == "ShiftLeft"          # la tecla «<»
+
+
+
+def test_pack_keeps_the_tablet_rig():
+    from animalinux import pack
+    rig = pack._clean_rig({"tablet": [[0, 0], [9, 0], [9, 9], [0, 9]], "pen_tip": [4, 4],
+                           "key_buttons": [[1, 1, 3, 3], "malo"],
+                           "tablet_arm": {"shoulder": [1, 2], "width": 9, "wrist": [5, 6], "bend": 4}})
+    assert rig["key_buttons"] == [[1.0, 1.0, 3.0, 3.0]]
+    assert rig["tablet_arm"]["shoulder"] == [1.0, 2.0] and rig["tablet_arm"]["bend"] == 4.0

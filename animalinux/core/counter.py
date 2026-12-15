@@ -46,15 +46,20 @@ import json
 from ..i18n import N_, tr
 
 POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
-         "pen", "mousepad", "tablet")
+         "pen", "mousepad", "tablet", "keyboard", "paw_tablet")
 KEY_POSES = ("key", "key_left", "key_right", "paw", "paw_left")
-LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet")   # capas encima de «default»
+LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet", "keyboard", "paw_tablet")
 
-# ── la otra mano: mouse o tableta de dibujo ──────────────────────────────────
-# Una mascota puede traer las dos (capas «mouse»+«mousepad» y «pen»+«tablet»
-# con rig["tablet"]); el usuario elige en el panel. Si trae solo una, esa.
+# ── qué animación usa: teclado y mouse, o tableta de dibujo ──────────────────
+# «mouse»: capas «keyboard» (opcional; si no, el teclado va en «default»),
+#   «paw» + keys/, «mouse» y «mousepad».
+# «tablet» (como CatTuber, SIN teclado): capas «tablet», «pen» (la mano con la
+#   pluma, dibuja donde mueves el mouse) y «paw_tablet» (la otra mano en los
+#   botones de la tableta: los pulsa cuando tecleas); rig «tablet», «pen_tip»,
+#   «buttons», «key_buttons» y «tablet_arm».
+# Si la mascota trae las dos, el usuario elige en el panel; si una, esa.
 DEVICES = ("mouse", "tablet")
-DEVICE_LABELS = {"mouse": N_("Teclado y mouse"), "tablet": N_("Teclado y tableta de dibujo")}
+DEVICE_LABELS = {"mouse": N_("Teclado y mouse"), "tablet": N_("Tableta de dibujo")}
 
 
 def devices(anim):

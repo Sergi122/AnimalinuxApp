@@ -307,7 +307,18 @@ def _clean_rig(rig):
         out["mouse_range"] = pt(rig["mouse_range"])
     if pt(rig.get("paw_tip")):
         out["paw_tip"] = pt(rig["paw_tip"])
-    for key in ("arm", "mouse_arm", "arm_left"):
+    kb = rig.get("key_buttons")
+    if isinstance(kb, list):
+        good = []
+        for v in kb[:8]:
+            if isinstance(v, list) and len(v) == 4:
+                try:
+                    good.append([float(x) for x in v])
+                except (TypeError, ValueError):
+                    pass
+        if good:
+            out["key_buttons"] = good
+    for key in ("arm", "mouse_arm", "arm_left", "tablet_arm"):
         arm = rig.get(key)
         if isinstance(arm, dict) and pt(arm.get("shoulder")):
             a = {"shoulder": pt(arm["shoulder"])}

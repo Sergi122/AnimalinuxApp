@@ -63,17 +63,21 @@ class CounterMixin:
         key = json.dumps([self.anim.get("rig") or {}, dev], sort_keys=True)
         if self._rig is not None and (self._rig is False or self._rig.get("key") == key):
             return self._rig
-        paw = self._has_pose("paw")
-        pawl = self._has_pose("paw_left")
-        hand = "pen" if dev == "tablet" else "mouse"     # la otra mano: pluma o mouse
+        tab = dev == "tablet"                      # tableta de dibujo: sin teclado
+        pawpose = "paw_tablet" if tab and self._has_pose("paw_tablet") else "paw"
+        paw = self._has_pose(pawpose)
+        pawl = not tab and self._has_pose("paw_left")
+        hand = "pen" if tab else "mouse"           # la otra mano: pluma o mouse
         mouse = dev is not None and self._has_pose(hand)
-        under = ("tablet" if dev == "tablet" else "mousepad")
-        under = self._frames_for(under)[0] if dev is not None and self._has_pose(under) else None
-        quad = _c.keyboard_quad(self.anim)
+        unders = []
+        for u in (("tablet",) if tab else ("mousepad", "keyboard")):
+            if dev is not None and self._has_pose(u):
+                unders.append(self._frames_for(u)[0])
+        quad = None if tab else _c.keyboard_quad(self.anim)
         kdir = Path(self._frames_dir) / _c.KEYS_DIR
-        knames = {f.stem: f for f in kdir.glob("*.png")} if kdir.is_dir() else {}
+        knames = {f.stem: f for f in kdir.glob("*.png")} if kdir.is_dir() and not tab else {}
         ldir = Path(self._frames_dir) / _c.KEYLIT_DIR
-        lnames = {f.stem: f for f in ldir.glob("*.png")} if ldir.is_dir() else {}
+        lnames = {f.stem: f for f in ldir.glob("*.png")} if ldir.is_dir() and not tab else {}
         if not (paw or mouse or quad or knames):
             self._rig = False
             return False
@@ -86,17 +90,18 @@ class CounterMixin:
         rng = rig.get("mouse_range") or (ow * 0.07, oh * 0.05)
         self._rig = {
             "key": key, "layout": layout, "cells": cells,
-            "paw": self._frames_for("paw") if paw else None,
+            "paw": self._frames_for(pawpose) if paw else None,
             "mouse": self._frames_for(hand) if mouse else None,
-            "under": under,           # alfombrilla o tableta, debajo de la mano
-            "tip": self._paw_tip() if paw else (0.0, 0.0),
+            "under": unders,          # alfombrilla y teclado, o la tableta (debajo de las manos)
+            "tip": self._paw_tip(pawpose) if paw else (0.0, 0.0),
             "range": (rng[0] / ow, rng[1] / oh),
             "glows": {},            # código → hasta cuándo
             "paw_at": [0.0, 0.0], "paw_to": [0.0, 0.0], "paw_down": 0.0, "paw_last": 0.0,
             "ms": [0.0, 0.0], "ms_down": False, "ms_last": 0.0,
             "tick": 0,
-            "arm": self._arm_setup(rig.get("arm"), "paw") if paw else None,
-            "marm": self._arm_setup(rig.get("mouse_arm"), hand) if mouse else None,
+            "arm": self._arm_setup(rig.get("arm"), "paw") if paw and not tab else None,
+            "marm": (self._arm_setup((rig.get("tablet_arm") if tab else None) or rig.get("mouse_arm"), hand)
+                     if mouse else None),
             # segunda pata (opcional): la mano del mouse lo suelta para la mitad izquierda
             "pawl": self._frames_for("paw_left") if pawl else None,
             "tipl": self._paw_tip("paw_left") if pawl else (0.0, 0.0),
@@ -108,12 +113,16 @@ class CounterMixin:
             "lfiles": lnames, "ltex": {}, "lit": {},    # teclas encendidas (nombre → hasta)
             # tableta (opcional): la pluma dibuja donde mueves el mouse
             "tablet": ([self._frac(*p) for p in rig["tablet"]]
-                       if dev == "tablet" and _quad_ok(rig.get("tablet")) else None),
+                       if tab and _quad_ok(rig.get("tablet")) else None),
+            # botones de la tableta que pulsa la otra mano cuando tecleas
+            "kbtns": [self._frac_box(b) for b in (rig.get("key_buttons") or []) if _box_ok(b)][:8]
+            if tab else [],
+            "kb_lit": {}, "kb_i": 0,
             "pen_tip": self._frac(*rig["pen_tip"]) if _pt_ok(rig.get("pen_tip")) else None,
             "trail": [],            # (instante, x, y, apretando)
             # botones dibujados que se encienden con cada botón del mouse
             "btns": {int(k): self._frac_box(v) for k, v in (rig.get("buttons") or {}).items()
-                     if dev == "tablet" and str(k) in ("1", "2", "3") and _box_ok(v)},
+                     if tab and str(k) in ("1", "2", "3") and _box_ok(v)},
             "ms_btn": 1,
             "btn_down": set(),
         }
@@ -230,7 +239,8 @@ class CounterMixin:
     def _paw_tip(self, layer="paw"):
         """Punta de la pata (fracción): el centro de abajo del dibujo del
         cuadro que pulsa (el 2.º si hay; si no, el 1.º), o la que marcó el autor."""
-        tip = (self.anim.get("rig") or {}).get("paw_tip" if layer == "paw" else "paw_left_tip")
+        name = {"paw": "paw_tip", "paw_left": "paw_left_tip"}.get(layer)
+        tip = (self.anim.get("rig") or {}).get(name) if name else None
         if tip:
             return self._frac(*tip)
         folder = Path(self._frames_dir) / layer
@@ -254,8 +264,13 @@ class CounterMixin:
         now = time.monotonic()
         layers = []
         rings = []
-        if r.get("under") is not None:
-            layers.append(("tex", r["under"], 0.0, 0.0))
+        for u in r.get("under") or ():
+            layers.append(("tex", u, 0.0, 0.0))
+        for i, until in list(r["kb_lit"].items()):
+            if until < now:
+                del r["kb_lit"][i]
+            else:
+                layers.append(("glow", BTN_GLOW) + tuple(r["kbtns"][i]))
         for code, until in list(r["glows"].items()):
             if until < now:
                 del r["glows"][code]
@@ -324,7 +339,8 @@ class CounterMixin:
         if not r:
             return False
         now = time.monotonic()
-        busy = bool(r["glows"]) or bool(r["lit"]) or now < r["paw_down"] or now < r["pl_down"]
+        busy = (bool(r["glows"]) or bool(r["lit"]) or bool(r["kb_lit"]) or now < r["paw_down"]
+                or now < r["pl_down"])
         if r["kshow"] is not None:
             if now < r["kuntil"]:
                 busy = True
@@ -385,6 +401,9 @@ class CounterMixin:
                 self._rig_render()
                 self._rig_wake()
                 return True
+        if r["kbtns"]:                           # tableta: pulsa uno de sus botones
+            r["kb_i"] = (r["kb_i"] + 1) % len(r["kbtns"])
+            r["kb_lit"][r["kb_i"]] = now + GLOW_S
         box = _c.key_cell(r["cells"], code, r["layout"]) if r["cells"] else None
         if box is not None:
             code_key = next((k for k, v in r["cells"].items() if v == box), code)
