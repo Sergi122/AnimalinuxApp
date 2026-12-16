@@ -1,0 +1,15 @@
+{
+  "uuid": "animalinux@sergi122.github.io",
+  "name": "AnimaLinux pets",
+  "description": "Draws AnimaLinux desktop pets inside GNOME Shell. Installed and controlled by the AnimaLinux app.",
+  "shell-version": [
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/Sergi122/AnimalinuxApp",
+  "version-name": "0.8.8",
+  "version": 1
+}

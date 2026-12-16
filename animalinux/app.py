@@ -22,6 +22,7 @@ from .ui.control import ControlWindow  # noqa: E402
 from .backends import current as backend  # noqa: E402
 from . import pack as packmod  # noqa: E402
 from .i18n import tr  # noqa: E402
+from . import __version__  # noqa: E402
 
 APP_ID = "dev.animalinux.App"
 
@@ -85,6 +86,8 @@ class AnimaApp(Gtk.Application):
         # que una de las mascotas queda invisible varios segundos hasta que
         # el compositor se pone al día. Dar un respiro entre cada una evita
         # ese pico de carga simultánea.
+        # GNOME: las mascotas Con vida van dentro del shell (extensión) si está activa
+        self._shell_status(self.manager.init_shell())
         for i, anim in enumerate(self.library.active()):
             GLib.timeout_add(i * 400, self.manager.spawn, anim)
         # Pausa por pantalla completa: la política (opt-in o por defecto) la
@@ -208,6 +211,30 @@ class AnimaApp(Gtk.Application):
         return match, why
 
     # ------------------------------------------------------------------
+    def _shell_status(self, status):
+        """Modo GNOME recién instalado: avisar UNA vez que hace falta volver a entrar."""
+        if status != "relogin":
+            return
+        from . import settings
+        if settings.get("gnome_shell_relogin_told", "") == __version__:
+            return
+        settings.set_val("gnome_shell_relogin_told", __version__)
+        n = Gio.Notification.new(tr("Modo GNOME listo"))
+        n.set_body(tr("Cierra sesión y vuelve a entrar una vez: tus mascotas se dibujarán "
+                      "dentro de GNOME, más livianas y siempre sobre la barra."))
+        self.send_notification("gnome-shell", n)
+
+    def set_gnome_mode(self, enabled):
+        """Interruptor de Ajustes."""
+        from . import settings
+        settings.set_val("gnome_shell_pets", bool(enabled))
+        if enabled:
+            self._shell_status(self.manager.enter_shell())
+        elif self.manager.shell_mode:
+            from .backends.linux import gnome_shell
+            self.manager.leave_shell()
+            gnome_shell.disable()
+
     def _on_fullscreen(self, active):
         self.manager.pause_all(active)
         return False

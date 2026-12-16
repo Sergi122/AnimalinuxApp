@@ -18,6 +18,7 @@ _DEFAULTS = {
     "auto_update_check":     True,
     "last_update_check":     0,
     "update_available":      "",
+    "gnome_shell_pets":      True,    # GNOME: mascotas Con vida dentro del shell
 }
 
 

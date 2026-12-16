@@ -38,6 +38,7 @@ animalinux --show
 | **Sports** | Football, volleyball, basketball, ping-pong and tennis: you play with the mouse against your pets |
 | **Company** | They dance to music, get tired when the CPU is maxed out, jump at notifications, worry about low battery, sleep more at night. Pomodoro and water/stand-up reminders |
 | **Counter pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Two animations to choose from: **keyboard and mouse** (the key you press lights up on its keyboard) or **drawing tablet** (it draws whatever you move with the mouse). Make your own in the editor, with one drawing per key, or import BongoCat models. Keyboard/mouse listening is on **only while a Counter pet is on the desktop**; other pets only react when you touch them (see below) |
+| **GNOME mode** | On GNOME, living pets are drawn **inside GNOME Shell** by a small extension the app installs for you: about **3× less CPU** and ~560 MB less RAM than the old transparent window, always above the top bar and hidden by themselves over fullscreen games and videos. Counter and GIF pets keep working as before. The first time, log out and back in once. Turn it off in Settings |
 | **Lightweight** | The main window shows live how much CPU and memory the app uses, with all your pets |
 | **Packs** | Share pets as `.alpack` files and download others' from the community catalog. Shimeji packs import too |
 | **7 languages** | English, Español, Português, Français, Deutsch, 日本語, 中文 |
@@ -147,7 +148,7 @@ Made in Bolivia 🇧🇴.
 | The app doesn't start (exit code 144) | Another instance is running: run `animalinux --quit` first |
 | No MP4 export / no audio in the editor | Install `ffmpeg` / `mpv` |
 | On GNOME/Cinnamon/MATE/Xfce the pet isn't always on top | Install `python-xlib` (`python3-xlib` with apt/dnf) |
-| On GNOME (Wayland session) no pet appears | Check XWayland is running (`echo $DISPLAY`): the app uses its X11 backend there |
+| On GNOME (Wayland session) no pet appears | Log out and back in once after installing (GNOME loads the AnimaLinux extension at login). With GNOME mode off, check XWayland is running (`echo $DISPLAY`) |
 | Reset the tutorials | Delete `~/.config/animalinux/settings.json` |
 
 ## License

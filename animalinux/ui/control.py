@@ -1720,6 +1720,31 @@ class ControlWindow(Gtk.ApplicationWindow):
         auto_hint.set_wrap(True)
         box.append(auto_hint)
 
+        # Modo GNOME: mascotas Con vida dentro de GNOME Shell (solo en GNOME)
+        gs_sw = None
+        from ..backends import current as _backend
+        if _backend.NAME == "linux":
+            from ..backends.linux import gnome_shell as _gs
+            if _gs.is_gnome():
+                from .. import settings as _st0
+                gs_row = Gtk.Box(spacing=10)
+                gs_lbl = Gtk.Label(label=tr("Dibujar las mascotas dentro de GNOME (más livianas)"),
+                                   xalign=0)
+                gs_lbl.set_hexpand(True)
+                gs_lbl.set_wrap(True)
+                gs_row.append(gs_lbl)
+                gs_sw = Gtk.Switch(valign=Gtk.Align.CENTER)
+                gs_sw.set_active(bool(_st0.get("gnome_shell_pets", True)))
+                gs_row.append(gs_sw)
+                box.append(gs_row)
+                gs_hint = Gtk.Label(label=tr(
+                    "Las mascotas Con vida usan la extensión de AnimaLinux para GNOME: gastan "
+                    "menos y no se esconden bajo la barra. Contador y GIF siguen igual. La "
+                    "primera vez hay que cerrar sesión y volver a entrar."))
+                gs_hint.add_css_class("dim-label")
+                gs_hint.set_wrap(True)
+                box.append(gs_hint)
+
         # Actualizaciones
         from ..core import updater
         upd_row = Gtk.Box(spacing=10)
@@ -1776,6 +1801,8 @@ class ControlWindow(Gtk.ApplicationWindow):
             _i18n.set_language(code)
             from .. import settings as _st
             _st.set_val("auto_update_check", upd_sw.get_active())
+            if gs_sw is not None and gs_sw.get_active() != bool(_st.get("gnome_shell_pets", True)):
+                self.app.set_gnome_mode(gs_sw.get_active())
             try:
                 autostart.set_enabled(auto_sw.get_active())
             except OSError:

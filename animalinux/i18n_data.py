@@ -1404,3 +1404,30 @@ TR.update({
 'Los nombres de las teclas son los de BongoCat: KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Las teclas sin dibujo usan el de la más parecida.': ("Key names are BongoCat's: KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Keys without a drawing use the closest one.", 'Os nomes das teclas são os do BongoCat: KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Teclas sem desenho usam o da mais parecida.', 'Les noms des touches sont ceux de BongoCat : KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Les touches sans dessin utilisent la plus proche.', 'Die Tastennamen sind die von BongoCat: KeyA…KeyZ, Num0…Num9, Space, Enter, Backspace, Tab, ShiftLeft, ControlLeft, UpArrow… Tasten ohne Zeichnung nutzen die ähnlichste.', 'キー名は BongoCat と同じ:KeyA…KeyZ、Num0…Num9、Space、Enter、Backspace、Tab、ShiftLeft、ControlLeft、UpArrow… 絵のないキーは最も近いキーの絵を使います。', '按键名称与 BongoCat 相同:KeyA…KeyZ、Num0…Num9、Space、Enter、Backspace、Tab、ShiftLeft、ControlLeft、UpArrow… 没有图的键使用最接近的那个。'),
 '¿Tienes modelos de BongoCat? Importa su carpeta (la que tiene resources/cover.png) con «Carpeta de mascota…» y se usan su dibujo y sus teclas.': ('Have BongoCat models? Import their folder (the one with resources/cover.png) with «Pet folder…» and their drawing and keys are used.', 'Tem modelos do BongoCat? Importe a pasta deles (a que tem resources/cover.png) com «Pasta de mascote…» e o desenho e as teclas são usados.', 'Vous avez des modèles BongoCat ? Importez leur dossier (celui avec resources/cover.png) via « Dossier de mascotte… » : leur dessin et leurs touches sont utilisés.', 'Hast du BongoCat-Modelle? Importiere ihren Ordner (den mit resources/cover.png) über «Haustier-Ordner…», dann werden Zeichnung und Tasten genutzt.', 'BongoCat のモデルがある?そのフォルダ(resources/cover.png があるもの)を「ペットのフォルダ…」でインポートすると、絵とキーが使われます。', '有 BongoCat 模型?用「宠物文件夹…」导入它的文件夹(含 resources/cover.png 的那个),就会使用它的图和按键。'),
 })
+
+TR.update({
+"Dibujar las mascotas dentro de GNOME (más livianas)": (
+    "Draw the pets inside GNOME (lighter)",
+    "Desenhar os mascotes dentro do GNOME (mais leves)",
+    "Dessiner les mascottes dans GNOME (plus légères)",
+    "Haustiere direkt in GNOME zeichnen (sparsamer)",
+    "ペットを GNOME の中に描く(軽量)",
+    "在 GNOME 内绘制宠物(更轻量)"),
+"Las mascotas Con vida usan la extensión de AnimaLinux para GNOME: gastan menos y no se esconden bajo la barra. Contador y GIF siguen igual. La primera vez hay que cerrar sesión y volver a entrar.": (
+    "Living pets use the AnimaLinux extension for GNOME: they use less and never hide under the bar. Counter and GIF stay the same. The first time you need to log out and back in.",
+    "Os mascotes Com vida usam a extensão do AnimaLinux para GNOME: gastam menos e não se escondem sob a barra. Contador e GIF continuam iguais. Na primeira vez é preciso sair da sessão e entrar de novo.",
+    "Les mascottes Avec vie utilisent l'extension AnimaLinux pour GNOME : elles consomment moins et ne se cachent plus sous la barre. Compteur et GIF ne changent pas. La première fois, il faut se déconnecter puis se reconnecter.",
+    "Lebendige Haustiere nutzen die AnimaLinux-Erweiterung für GNOME: Sie verbrauchen weniger und verschwinden nicht unter der Leiste. Zähler und GIF bleiben gleich. Beim ersten Mal musst du dich ab- und wieder anmelden.",
+    "生き生きペットは GNOME 用の AnimaLinux 拡張機能を使います。負荷が少なく、バーの下に隠れません。カウンターと GIF はそのままです。初回は一度ログアウトして再ログインしてください。",
+    "有生命的宠物使用 AnimaLinux 的 GNOME 扩展:更省资源,也不会被面板挡住。计数器和 GIF 不变。第一次需要注销后重新登录。"),
+"Modo GNOME listo": (
+    "GNOME mode ready", "Modo GNOME pronto", "Mode GNOME prêt", "GNOME-Modus bereit",
+    "GNOME モードの準備完了", "GNOME 模式已就绪"),
+"Cierra sesión y vuelve a entrar una vez: tus mascotas se dibujarán dentro de GNOME, más livianas y siempre sobre la barra.": (
+    "Log out and back in once: your pets will be drawn inside GNOME, lighter and always above the bar.",
+    "Saia da sessão e entre de novo uma vez: seus mascotes serão desenhados dentro do GNOME, mais leves e sempre acima da barra.",
+    "Déconnectez-vous puis reconnectez-vous une fois : vos mascottes seront dessinées dans GNOME, plus légères et toujours au-dessus de la barre.",
+    "Einmal ab- und wieder anmelden: Deine Haustiere werden dann direkt in GNOME gezeichnet, sparsamer und immer über der Leiste.",
+    "一度ログアウトして再ログインしてください。ペットが GNOME の中に描かれ、軽く、いつもバーの上に表示されます。",
+    "请注销并重新登录一次:宠物将在 GNOME 内绘制,更轻量,并始终位于面板之上。"),
+})

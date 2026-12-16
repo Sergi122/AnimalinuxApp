@@ -28,6 +28,78 @@ class MascotManager:
         # Se refresca en segundo plano para no bloquear el bucle GTK.
         self.platforms = []
         self._platforms_busy = False
+        # Modo GNOME: las mascotas Con vida las dibuja la extensión de GNOME Shell
+        # (ver backends/linux/gnome_shell.py). Aquí solo se lleva la lista.
+        self.shell_mode = False
+        self.shell = {}            # anim_id -> rev (recarga de poses)
+
+    # ---------- modo GNOME (extensión de GNOME Shell) ----------
+    def init_shell(self):
+        """Decide al arrancar si las mascotas Con vida van por la extensión."""
+        if backend.NAME != "linux":
+            return "off"
+        from ..backends.linux import gnome_shell
+        try:
+            status = gnome_shell.ensure()
+        except Exception:  # noqa: BLE001 — nunca impedir que arranquen las mascotas
+            status = "off"
+        self.shell_mode = status == "active"
+        if self.shell_mode:
+            self._sync_shell()                 # lista vacía hasta que se restauren
+            GLib.timeout_add_seconds(20, self._shell_watch)
+        return status
+
+    def _use_shell(self, anim):
+        return self.shell_mode and anim.get("mode", "life") == "life"
+
+    def _sync_shell(self):
+        if not self.shell_mode:
+            return
+        from ..backends.linux import gnome_shell
+        pets = []
+        for aid, rev in self.shell.items():
+            a = self.library.animations.get(aid, {})
+            pets.append({"id": aid, "scale": float(a.get("scale", 1.0)),
+                         "fps": int(a.get("fps", 8)), "rev": rev})
+        try:
+            gnome_shell.write_sync(pets, self.hidden)
+        except OSError:
+            pass
+
+    def _shell_watch(self):
+        """Si el usuario apaga la extensión desde GNOME, volver a las ventanas."""
+        if not self.shell_mode:
+            return False
+        from ..backends.linux import gnome_shell
+        if gnome_shell.is_active() or not gnome_shell.info():
+            # sin respuesta del shell (p.ej. reiniciándose): no tocar nada
+            return True
+        self.leave_shell()
+        return False
+
+    def leave_shell(self):
+        """Pasar las mascotas de la extensión a ventanas normales."""
+        ids = list(self.shell)
+        self.shell.clear()
+        self._sync_shell()
+        self.shell_mode = False
+        for aid in ids:
+            anim = self.library.animations.get(aid)
+            if anim:
+                self.spawn(anim)
+
+    def enter_shell(self):
+        """Pasar las mascotas Con vida de ventanas a la extensión (si está activa)."""
+        status = self.init_shell()
+        if not self.shell_mode:
+            return status
+        for aid, win in list(self.mascots.items()):
+            if win.mode == "life":
+                self.mascots.pop(aid)
+                win.destroy_window()
+                self.shell[aid] = 0
+        self._sync_shell()
+        return status
 
     # ---------- plataformas (andar por ventanas) ----------
     def start_platform_watch(self, interval_ms=1500):
@@ -81,7 +153,11 @@ class MascotManager:
 
     # ---------- ciclo de vida de las ventanas ----------
     def spawn(self, anim):
-        if anim["id"] in self.mascots:
+        if anim["id"] in self.mascots or anim["id"] in self.shell:
+            return
+        if self._use_shell(anim):
+            self.shell[anim["id"]] = 0
+            self._sync_shell()
             return
         frames_dir = self.library.frames_dir(anim["id"])
         win = MascotWindow(self.app, anim, frames_dir, on_moved=self.on_moved)
@@ -154,6 +230,7 @@ class MascotManager:
         for win in list(self.mascots.values()) + list(self.toys.values()):
             win.set_paused(hidden)
             win.set_visible(not hidden)
+        self._sync_shell()
 
     def on_moved(self, anim_id, x, y):
         self.library.update(anim_id, x=x, y=y)
@@ -164,6 +241,8 @@ class MascotManager:
             if anim:
                 self.spawn(anim)
         else:
+            if self.shell.pop(anim_id, None) is not None:
+                self._sync_shell()
             win = self.mascots.pop(anim_id, None)
             if win:
                 win.destroy_window()
@@ -172,16 +251,29 @@ class MascotManager:
 
 
     def set_fps(self, anim_id, fps):
+        if anim_id in self.shell:
+            self._sync_shell()             # la librería ya tiene el valor nuevo
         win = self.mascots.get(anim_id)
         if win:
             win.set_fps(fps)
 
     def set_scale(self, anim_id, scale):
+        if anim_id in self.shell:
+            self._sync_shell()
         win = self.mascots.get(anim_id)
         if win:
             win.set_scale(scale)
 
     def set_mode(self, anim_id, mode):
+        # cambia quién la dibuja (extensión ↔ ventana): recrearla
+        anim = self.library.animations.get(anim_id)
+        in_shell = anim_id in self.shell
+        if anim is not None and (in_shell or anim_id in self.mascots) and \
+                in_shell != self._use_shell({**anim, "mode": mode}):
+            self.set_visible(anim_id, False)
+            self.spawn({**anim, "mode": mode})
+            self._input_changed()
+            return
         win = self.mascots.get(anim_id)
         if win:
             win.set_mode(mode)
@@ -189,6 +281,10 @@ class MascotManager:
 
     def reload(self, anim_id):
         """Recrea la ventana para que cargue las nuevas poses."""
+        if anim_id in self.shell:
+            self.shell[anim_id] += 1           # la extensión recarga sus poses
+            self._sync_shell()
+            return
         if anim_id in self.mascots:
             self.set_visible(anim_id, False)
             anim = self.library.animations.get(anim_id)
@@ -221,6 +317,9 @@ class MascotManager:
             win.destroy_window()
         self.mascots.clear()
         self.toys.clear()
+        if self.shell:
+            self.shell.clear()
+            self._sync_shell()                 # al cerrar la app se van también
 
     def register_pose(self, anim_id, pose, fps=None):
         anim = self.library.animations.get(anim_id, {})

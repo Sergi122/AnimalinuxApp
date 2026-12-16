@@ -36,6 +36,7 @@ animalinux --show
 | **Deportes** | Fútbol, vóley, básquet, ping-pong y tenis: juegas con el ratón contra tus mascotas |
 | **Compañía** | Bailan con la música, se cansan con la CPU al máximo, se sobresaltan con las notificaciones, se preocupan con la batería baja y duermen más de noche. Pomodoro y recordatorios de tomar agua y pararte |
 | **Mascotas Contador** | Un tercer tipo de mascota que pulsa con cada tecla o clic que haces (un gato que teclea tus teclas, un gato que da un zarpazo a un ratón con cada clic…) y lleva la cuenta del día en un cartelito. Dos animaciones a elegir: **teclado y mouse** (la tecla que pulsas se ilumina en su teclado) o **tableta de dibujo** (dibuja lo que mueves con el mouse). Crea la tuya en el editor, con un dibujo por tecla, o importa modelos de BongoCat. La escucha del teclado y el mouse se enciende **solo mientras haya una Contador en el escritorio**; las demás mascotas solo reaccionan cuando las tocas (ver abajo) |
+| **Modo GNOME** | En GNOME, las mascotas Con vida se dibujan **dentro de GNOME Shell** con una pequeña extensión que la app instala sola: unas **3 veces menos CPU** y ~560 MB menos de RAM que la ventana transparente de antes, siempre sobre la barra superior y se esconden solas sobre juegos y videos a pantalla completa. Contador y GIF siguen igual. La primera vez hay que cerrar sesión y volver a entrar. Se apaga en Ajustes |
 | **Ligera** | La ventana principal muestra en vivo cuánta CPU y memoria gasta la app, con todas tus mascotas |
 | **Packs** | Comparte mascotas como `.alpack` y baja las de otros desde el catálogo. También importa packs Shimeji |
 | **7 idiomas** | Español, English, Português, Français, Deutsch, 日本語, 中文 |
@@ -154,7 +155,7 @@ Hecho en Bolivia 🇧🇴.
 | La app no arranca (exit code 144) | Otra instancia ya corre: ejecuta `animalinux --quit` primero |
 | No se exporta MP4 / no hay audio en el editor | Instala `ffmpeg` / `mpv` |
 | En GNOME/Cinnamon/MATE/Xfce la mascota no queda siempre encima | Instala `python-xlib` (`python3-xlib` por apt/dnf) |
-| En GNOME (sesión Wayland) no aparece la mascota | Comprueba que haya XWayland activo (`echo $DISPLAY`): ahí la app usa su backend X11 |
+| En GNOME (sesión Wayland) no aparece la mascota | Cierra sesión y vuelve a entrar una vez tras instalar (GNOME carga la extensión de AnimaLinux al iniciar sesión). Con el modo GNOME apagado, comprueba que haya XWayland activo (`echo $DISPLAY`) |
 | Reiniciar los tutoriales | Borra `~/.config/animalinux/settings.json` |
 
 ## Licencia
