@@ -42,7 +42,10 @@ def test_install_respects_a_developer_symlink(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     dst = gs.user_ext_dir()
     dst.parent.mkdir(parents=True)
-    dst.symlink_to(gs.SRC)
+    try:
+        dst.symlink_to(gs.SRC)
+    except OSError:                      # Windows sin permiso de enlaces (el modo es solo Linux)
+        pytest.skip("este sistema no deja crear enlaces simbólicos")
     assert gs.install() is False
     assert dst.is_symlink()
 
