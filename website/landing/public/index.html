@@ -41,7 +41,7 @@
 <section class="hero">
   <div class="wrap g" data-hero>
     <div>
-      <a class="pill" href="#cambios"><b>v0.8.7.2</b> Nuevo: mascotas Contador también en Windows →</a>
+      <a class="pill" href="#cambios"><b>v0.8.8</b> Nuevo: modo GNOME, mascotas 3 veces más livianas →</a>
       <h1 data-words>Mascotas <span class="grad">con vida</span> para tu escritorio Linux y Windows</h1>
       <p class="sub">Dibuja con el editor de píxeles o de pintura, comparte packs <code>.alpack</code> y deja que tu mascota camine, baile con tu música, juegue con una pelota, te sostenga el Pomodoro y hasta te juegue un partido. Con física real.</p>
       <div class="acts">
@@ -299,14 +299,24 @@
 <span class="p">$</span> pip install --user --break-system-packages .
 <span class="p">$</span> animalinux --show</pre></div>
   </div>
-  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway y KDE Plasma (Wayland). En GNOME, Cinnamon, MATE y Xfce la app usa su propio backend X11; <code>libwnck</code> es opcional. O usa <code>install.sh</code>, que lo detecta solo.</p>
+  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway y KDE Plasma (Wayland). En GNOME las mascotas con vida se dibujan dentro del propio GNOME con una extensión que la app instala sola (la primera vez, cierra sesión y vuelve a entrar). En Cinnamon, MATE y Xfce la app usa su propio backend X11; <code>libwnck</code> es opcional. O usa <code>install.sh</code>, que lo detecta solo.</p>
 </div></section>
 
 <section id="cambios"><div class="wrap">
   <p class="eyebrow rv">Historial</p>
   <h2 class="rv">Cambios <span class="grad">recientes</span>.</h2>
-  <p class="lede rv">Versión actual: <strong>0.8.7.2</strong></p>
+  <p class="lede rv">Versión actual: <strong>0.8.8</strong></p>
   <div class="tl">
+    <div class="changelog-item rv">
+      <h3>v0.8.8 <small>Modo GNOME: mascotas dentro de GNOME Shell</small></h3>
+      <span class="date">16 de diciembre de 2026</span>
+      <ul>
+        <li><strong>🐾 Modo GNOME:</strong> en GNOME, las mascotas con vida ahora se dibujan dentro de GNOME Shell con una pequeña extensión que la app instala y activa sola. Medido con 7 mascotas en la misma PC: <strong>11 % de CPU en vez de 38 %</strong> y unos 560 MB menos de RAM.</li>
+        <li>Siempre encima de las ventanas y sobre la barra superior (adiós al hueco bajo la barra), los clics entre mascotas llegan a la ventana de atrás y se esconden solas sobre juegos y videos a pantalla completa.</li>
+        <li>Encender o apagar una mascota en la app se ve al instante. Contador y GIF siguen como antes, y el modo se apaga en <strong>Ajustes</strong>.</li>
+        <li>La primera vez hay que cerrar sesión y volver a entrar (GNOME solo carga extensiones al iniciar sesión); la app te avisa.</li>
+      </ul>
+    </div>
     <div class="changelog-item rv">
       <h3>v0.8.7.2 <small>BongoCat: solo los modelos de teclado, y AnimaWin al día</small></h3>
       <span class="date">15 de diciembre de 2026</span>
