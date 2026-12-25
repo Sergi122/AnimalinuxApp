@@ -41,11 +41,11 @@
 <section class="hero">
   <div class="wrap g" data-hero>
     <div>
-      <a class="pill" href="#cambios"><b>v0.9.1</b> Nuevo: Linux Mint con Wayland, y mascotas al instante →</a>
+      <a class="pill" href="#cambios"><b>v0.9.2</b> Nuevo: Linux Mint con Wayland, y mascotas al instante →</a>
       <h1 data-words>Mascotas <span class="grad">con vida</span> para tu escritorio Linux y Windows</h1>
       <p class="sub">Dibuja con el editor de píxeles o de pintura, comparte packs <code>.alpack</code> y deja que tu mascota camine, baile con tu música, juegue con una pelota, te sostenga el Pomodoro y hasta te juegue un partido. Con física real.</p>
       <div class="acts">
-        <a class="btn primary" id="dl-main" href="#instalar" data-win="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe">Instalar ahora ↓</a>
+        <a class="btn primary" id="dl-main" href="#instalar" data-win="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.2/AnimaWin-Setup-0.9.2.exe">Instalar ahora ↓</a>
         <a class="btn" href="https://animalinux-community.web.app">🔍 Buscar animaciones</a>
         <a class="btn" href="https://github.com/Sergi122/AnimalinuxApp">GitHub</a>
         <a class="btn" href="https://discord.gg/wshjY2WChB">💬 Discord</a>
@@ -264,14 +264,14 @@
   <h2 class="rv">Listo en <span class="grad">un minuto</span>.</h2>
   <p class="lede rv" id="inst-lede">Elige tu sistema. <span id="os-hint"></span></p>
   <div class="dlrow rv">
-    <a class="dl card" id="dl-card-win" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe">
+    <a class="dl card" id="dl-card-win" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.2/AnimaWin-Setup-0.9.2.exe">
       <img class="dli-img" src="assets/animawin.png" alt="Logo de AnimaWin"><div><b>AnimaWin · Windows 10 / 11</b><small>Instalador .exe · 143 MB · todo incluido · se actualiza solo</small></div><span class="go">⬇ Descargar</span>
     </a>
     <a class="dl card" id="dl-card-linux" href="#instalar" data-tab-go="arch">
       <img class="dli-img" src="assets/logo.png" alt="Logo de AnimaLinux"><div><b>AnimaLinux · Linux</b><small>AUR, pip o instalador por distro</small></div><span class="go">Ver instrucciones ↓</span>
     </a>
   </div>
-  <p class="note rv">SHA-256 del instalador de Windows: <code>b8134939fd141330800044b7d67e1dab627c49a5ea8001827895877e871dde97</code></p>
+  <p class="note rv">SHA-256 del instalador de Windows: <code>17a14eab26c75f0ee4e58d45298dd293fde5722a35c67dc63185ddcf2820440c</code></p>
   <div class="tabs rv">
     <button class="tab" data-tab="windows">Windows 10 / 11</button>
     <button class="tab on" data-tab="arch">Arch / Manjaro</button>
@@ -283,9 +283,9 @@
     <div class="panel" id="tab-windows"><div class="winbox">
       <h3><img class="h3-logo" src="assets/animawin.png" alt=""> AnimaWin para Windows <small>(beta)</small></h3>
       <p>AnimaWin es AnimaLinux para Windows: los mismos editores y las mismas mascotas. Un solo <code>.exe</code> con todo incluido (no necesitas instalar Python ni GTK), que se instala en tu usuario sin permisos de administrador.</p>
-      <a class="btn primary" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe" id="dl-win">⬇ Descargar AnimaWin para Windows <small>(v0.9.0 · ~143 MB, trae todo incluido)</small></a>
+      <a class="btn primary" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.2/AnimaWin-Setup-0.9.2.exe" id="dl-win">⬇ Descargar AnimaWin para Windows <small>(v0.9.2 · ~143 MB, trae todo incluido)</small></a>
       <ol>
-        <li>Descarga y ejecuta <code>AnimaWin-Setup-0.9.0.exe</code>.</li>
+        <li>Descarga y ejecuta <code>AnimaWin-Setup-0.9.2.exe</code>.</li>
         <li>Si Windows muestra «SmartScreen», pulsa <b>Más información → Ejecutar de todos modos</b> (el instalador aún no está firmado).</li>
         <li>Se abre la ventana de configuración; la mascota queda en el escritorio y el icono en la bandeja.</li>
         <li><b>Se actualiza sola:</b> al abrir busca versiones nuevas; con un clic en «Actualizar ahora» (o «Buscar actualizaciones» en la bandeja) descarga el instalador, comprueba su huella SHA-256 y se reinstala y reinicia sin que hagas nada más.</li>
@@ -322,8 +322,16 @@
 <section id="cambios"><div class="wrap">
   <p class="eyebrow rv">Historial</p>
   <h2 class="rv">Cambios <span class="grad">recientes</span>.</h2>
-  <p class="lede rv">Versión actual: <strong>0.9.1</strong> en Linux y <strong>0.9.0</strong> en Windows</p>
+  <p class="lede rv">Versión actual: <strong>0.9.2</strong> en Linux y en Windows</p>
   <div class="tl">
+    <div class="changelog-item rv">
+      <h3>v0.9.2 <small>Tus movimientos, con el nombre que quieras</small></h3>
+      <span class="date">25 de diciembre de 2026</span>
+      <ul>
+        <li><strong>🏷 Nombres con espacios o tildes:</strong> si dibujabas un movimiento y lo llamabas «mi baile» o «enojón», el archivo que exportabas no lo podía abrir nadie. Ya se puede compartir, y los que salieron así antes también se abren.</li>
+        <li><strong>🪟 AnimaWin 0.9.2</strong> trae este arreglo y lo de la 0.9.1 para Windows.</li>
+      </ul>
+    </div>
     <div class="changelog-item rv">
       <h3>v0.9.1 <small>Linux Mint con Wayland, y fotos y GIF al instante</small></h3>
       <span class="date">25 de diciembre de 2026</span>
