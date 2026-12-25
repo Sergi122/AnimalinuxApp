@@ -41,7 +41,7 @@
 <section class="hero">
   <div class="wrap g" data-hero>
     <div>
-      <a class="pill" href="#cambios"><b>v0.9.0</b> Nuevo: ventana fácil, tutoriales y juegos más claros →</a>
+      <a class="pill" href="#cambios"><b>v0.9.1</b> Nuevo: Linux Mint con Wayland, y mascotas al instante →</a>
       <h1 data-words>Mascotas <span class="grad">con vida</span> para tu escritorio Linux y Windows</h1>
       <p class="sub">Dibuja con el editor de píxeles o de pintura, comparte packs <code>.alpack</code> y deja que tu mascota camine, baile con tu música, juegue con una pelota, te sostenga el Pomodoro y hasta te juegue un partido. Con física real.</p>
       <div class="acts">
@@ -103,7 +103,7 @@
     <div class="card b2 rv" data-tilt style="--d:80ms"><div class="ico">🖌</div><h3>Editor de animación</h3><p>Estilo Toon Boom Harmony: capas raster y vectoriales, hoja de exposición, papel cebolla, mesa de luz, cámara animada, 12 pinceles y exportar GIF/MP4.</p></div>
     <div class="card b3 rv" data-tilt><div class="ico">🪟</div><h3>Overlay transparente</h3><p>Una ventana por mascota con física real y hasta 15 poses: idle, walk, greet, kiss, jump, angry, grab, fall, sleep, dance, tired, worried, surprised y stretch.</p></div>
     <div class="card b4 rv" data-tilt style="--d:80ms"><div class="ico">📦</div><h3>Packs .alpack</h3><p>Importa o exporta personajes completos con todas sus poses y compártelos con la comunidad.</p></div>
-    <div class="card b5 rv" data-tilt style="--d:160ms"><div class="ico">🖥</div><h3>Linux y Windows</h3><p>Hyprland, Sway y <b>KDE Plasma en Wayland</b> con layer-shell nativo; GNOME, Xfce, Cinnamon o MATE por X11; y Windows 10/11 con ventanas nativas Win32.</p></div>
+    <div class="card b5 rv" data-tilt style="--d:160ms"><div class="ico">🖥</div><h3>Linux y Windows</h3><p>Hyprland, Sway y <b>KDE Plasma en Wayland</b> con layer-shell nativo; Cinnamon en Wayland o X11; GNOME, Xfce o MATE por X11; y Windows 10/11 con ventanas nativas Win32.</p></div>
     <div class="card b6 rv">
       <div><h3 style="margin-top:0">En números</h3><p>Lo que trae la app hoy.</p></div>
       <div class="stats">
@@ -316,14 +316,23 @@
 <span class="p">$</span> pip install --user --break-system-packages .
 <span class="p">$</span> animalinux --show</pre></div>
   </div>
-  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway y KDE Plasma (Wayland). En GNOME las mascotas con vida se dibujan dentro del propio GNOME con una extensión que la app instala sola (la primera vez, cierra sesión y vuelve a entrar). En Cinnamon, MATE y Xfce la app usa su propio backend X11, sin instalar nada más. O usa <code>install.sh</code>, que lo detecta solo.</p>
+  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway, KDE Plasma y Cinnamon con Wayland. En GNOME las mascotas con vida se dibujan dentro del propio GNOME con una extensión que la app instala sola (la primera vez, cierra sesión y vuelve a entrar). En MATE, Xfce y Cinnamon con X11 la app usa su propio backend, sin instalar nada más. O usa <code>install.sh</code>, que lo detecta solo.</p>
 </div></section>
 
 <section id="cambios"><div class="wrap">
   <p class="eyebrow rv">Historial</p>
   <h2 class="rv">Cambios <span class="grad">recientes</span>.</h2>
-  <p class="lede rv">Versión actual: <strong>0.9.0</strong></p>
+  <p class="lede rv">Versión actual: <strong>0.9.1</strong> en Linux y <strong>0.9.0</strong> en Windows</p>
   <div class="tl">
+    <div class="changelog-item rv">
+      <h3>v0.9.1 <small>Linux Mint con Wayland, y fotos y GIF al instante</small></h3>
+      <span class="date">25 de diciembre de 2026</span>
+      <ul>
+        <li><strong>🖥 Cinnamon con Wayland (Linux Mint 27):</strong> la app ya no se cierra al empezar un partido o al quitar «No molestar», y las mascotas ven tus ventanas y se suben a ellas.</li>
+        <li><strong>⚡ Mascotas desde fotos o GIF:</strong> en equipos sin tarjeta gráfica y en máquinas virtuales podían tardar más de un minuto; ahora, menos de un segundo. Y la app usa ahí unos 360 MB de memoria en vez de 600.</li>
+        <li><strong>🐾 El logo de AnimaLinux</strong> sale en el menú y en la barra, en lugar de una carita genérica.</li>
+      </ul>
+    </div>
     <div class="changelog-item rv">
       <h3>v0.9.0 <small>Una ventana nueva, tutoriales animados y juegos que se entienden</small></h3>
       <span class="date">24 de diciembre de 2026</span>
