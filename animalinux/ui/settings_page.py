@@ -7,13 +7,14 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gtk  # noqa: E402
 
 from .. import __version__, i18n, settings  # noqa: E402
 from ..backends import current as backend  # noqa: E402
 from ..community import DISCORD, GALLERY  # noqa: E402
 from ..core import autostart, updater  # noqa: E402
 from ..i18n import t, tr  # noqa: E402
+from ..mainloop import on_main, when_free  # noqa: E402
 from . import kit, theme  # noqa: E402
 from .components_dialog import ComponentsBox  # noqa: E402
 
@@ -89,7 +90,7 @@ class SettingsPage(kit.Page):
             code = codes[d.get_selected()]
             if code != i18n.get_language():
                 i18n.set_language(code)
-                GLib.idle_add(self.shell.reopen)
+                when_free(self.shell.reopen)       # con la lista ya cerrada
         dd.connect("notify::selected", changed)
         return kit.row(tr("Idioma"), None, dd)
 
@@ -138,7 +139,7 @@ class SettingsPage(kit.Page):
                     say.set_text(t("upd_available", v=new) if new else t("upd_uptodate") if latest else t("upd_nonet"))
                     self.shell.refresh_update_banner()
                     return False
-                GLib.idle_add(done)
+                on_main(done)
             threading.Thread(target=work, daemon=True).start()
         return kit.group(
             tr("Actualizaciones"), row,

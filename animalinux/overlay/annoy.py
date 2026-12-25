@@ -14,6 +14,7 @@ from collections import deque
 from gi.repository import GLib
 
 from ..i18n import N_, tr
+from ..mainloop import on_main
 from .clock import Clock
 
 ANNOY_CLICKS = 10        # tantos clics…
@@ -118,5 +119,5 @@ class AnnoyMixin:
         self._fade_id = None
         aid = self.anim.get("id")
         app = self._app
-        GLib.idle_add(lambda: (app.pet_left(aid), False)[1])
+        on_main(app.pet_left, aid)
         return False

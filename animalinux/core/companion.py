@@ -29,6 +29,7 @@ from gi.repository import Gio, GLib
 from .. import paths, settings
 from ..backends import current as backend
 from ..i18n import N_, tr
+from ..mainloop import on_main
 from . import counter as _counter
 from .gamepad import GamepadFeel
 from .gamepad import side as pad_side
@@ -443,7 +444,7 @@ class Companion:
             if not g.tick(now):
                 self._game = None
                 self._next_game = now + random.uniform(80, 200)
-                GLib.idle_add(lambda: (self._game is None and self.manager.give_back("game"), False)[1])
+                on_main(lambda: self._game is None and self.manager.give_back("game"))
             return
         if now < self._next_game or self.mood_now() in ("night", "tired"):
             return

@@ -32,6 +32,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gdk, GLib, Gio
 
 from ..i18n import tr, N_
+from ..mainloop import when_free
 from . import anim_engine as ae
 from .anim_canvas import AnimCanvas
 from .anim_widgets import Timeline, ToolProps, LayerProps, ColorDock, CameraDock
@@ -185,7 +186,7 @@ class PaintEditor(Gtk.Window):
                 self._flash(tr("Proyecto cargado: {name}", name=Path(project).name))
             else:
                 self._flash(tr("No se pudo abrir el proyecto"))
-        else: GLib.idle_add(self.backup.offer, self._ask_scene_size if anim_id is None else self._show_tutorial)
+        else: when_free(self.backup.offer, self._ask_scene_size if anim_id is None else self._show_tutorial)
 
     # ══ acciones ══════════════════════════════════════════════════════════════
     def _build_actions(self):
@@ -1098,7 +1099,7 @@ class PaintEditor(Gtk.Window):
         self._stop_audio()
         if self._status_id: GLib.source_remove(self._status_id); self._status_id = None
         release_signals(self, [self._grp])
-        GLib.idle_add(self._teardown)
+        when_free(self._teardown)
         return False
 
     def _teardown(self):

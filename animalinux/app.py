@@ -22,6 +22,7 @@ from .ui.control import ControlWindow  # noqa: E402
 from .backends import current as backend  # noqa: E402
 from . import pack as packmod  # noqa: E402
 from .i18n import tr  # noqa: E402
+from .mainloop import on_main  # noqa: E402
 from . import __version__, paths  # noqa: E402
 
 APP_ID = "dev.animalinux.App"
@@ -119,7 +120,7 @@ class AnimaApp(Gtk.Application):
         def work():
             new = updater.check_and_store()
             if new:
-                GLib.idle_add(self._notify_update, new)
+                on_main(self._notify_update, new)
         threading.Thread(target=work, daemon=True).start()
         return False
 
@@ -132,7 +133,7 @@ class AnimaApp(Gtk.Application):
         def say(msg):
             n = Gio.Notification.new(backend.APP_NAME)
             n.set_body(msg)
-            GLib.idle_add(self.send_notification, "update-result", n)
+            on_main(self.send_notification, "update-result", n)
 
         def work():
             try:
@@ -145,7 +146,7 @@ class AnimaApp(Gtk.Application):
             except Exception as e:  # noqa: BLE001
                 say(str(e))
                 return
-            GLib.idle_add(updater.restart)
+            on_main(updater.restart)
         threading.Thread(target=work, daemon=True).start()
 
     def _notify_update(self, version):

@@ -15,6 +15,7 @@ from ..backends import current as backend  # noqa: E402
 from ..core.selfusage import Usage  # noqa: E402
 from ..editors.icons import icon_image  # noqa: E402
 from ..i18n import N_, get_language, t, tr  # noqa: E402
+from ..mainloop import on_main  # noqa: E402
 from . import kit  # noqa: E402
 from .importing import Importer  # noqa: E402
 
@@ -179,7 +180,7 @@ class ControlWindow(Gtk.ApplicationWindow):
     def _on_layout(self, _surface, width, _height):
         if width != self.width:
             self.width = width
-            GLib.idle_add(self._fit)
+            on_main(self._fit)
 
     def _fit(self):
         narrow = self.width < NARROW
@@ -286,11 +287,11 @@ class ControlWindow(Gtk.ApplicationWindow):
 
         def work():
             try:
-                updater.apply_update(v, lambda msg: GLib.idle_add(self._upd.text.set_text, msg))
+                updater.apply_update(v, lambda msg: on_main(self._upd.text.set_text, msg))
             except Exception as e:  # noqa: BLE001
-                GLib.idle_add(failed, str(e))
+                on_main(failed, str(e))
                 return
-            GLib.idle_add(lambda: (self._upd.text.set_text(t("upd_done", v=v)), updater.restart())[1])
+            on_main(lambda: (self._upd.text.set_text(t("upd_done", v=v)), updater.restart()))
         threading.Thread(target=work, daemon=True).start()
 
     # ── eventos ─────────────────────────────────────────────────────────

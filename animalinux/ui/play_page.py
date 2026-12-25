@@ -12,6 +12,7 @@ from gi.repository import GLib, Graphene, Gsk, Gtk  # noqa: E402
 from .. import settings, sports  # noqa: E402
 from ..core.companion import cfg  # noqa: E402
 from ..i18n import N_, tr  # noqa: E402
+from ..mainloop import when_free  # noqa: E402
 from . import game_scenes as gs  # noqa: E402
 from . import kit, pet_bits  # noqa: E402
 from .previews import TICK_MS, Previews  # noqa: E402
@@ -266,7 +267,7 @@ class PlayPage(kit.Page):
         self._body.append(more)
         self._update()
         self.shell.win.set_default_widget(self._go)              # Enter = ¡Jugar!
-        GLib.idle_add(lambda go=self._go: (go.get_mapped() and go.grab_focus(), False)[1])
+        when_free(lambda go=self._go: go.get_mapped() and go.grab_focus())
 
     def _recall(self):
         """Lo elegido la última vez, con las que están ahora en el escritorio

@@ -28,6 +28,7 @@ import cairo
 from . import color_tools as ct
 from .editor_utils import save_frames
 from ..i18n import tr, N_
+from ..mainloop import when_free
 from .icons import icon_image
 from .menubar import build_menubar
 from .teardown import release_signals
@@ -219,7 +220,7 @@ class PixelEditor(Gtk.Window):
                 self._sync()
 
         self._start_backup()
-        GLib.idle_add(self.backup.offer, self._ask_canvas_size if anim_id is None else self._show_tutorial)
+        when_free(self.backup.offer, self._ask_canvas_size if anim_id is None else self._show_tutorial)
 
     # ══ acciones y menús ══════════════════════════════════════════════════════
     def _build_actions(self):
@@ -1141,7 +1142,7 @@ class PixelEditor(Gtk.Window):
         self._playing = False
         if self._status_id: GLib.source_remove(self._status_id); self._status_id = None
         release_signals(self, [self._grp])
-        GLib.idle_add(self._teardown)
+        when_free(self._teardown)
         return False
 
     def _teardown(self):

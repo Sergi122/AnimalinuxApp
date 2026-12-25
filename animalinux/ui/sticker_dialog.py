@@ -11,6 +11,7 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 from .. import stickers  # noqa: E402
 from ..i18n import tr  # noqa: E402
+from ..mainloop import on_main  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 
 
@@ -96,7 +97,7 @@ class StickerDialog(Gtk.Window):
                 ok = True
             except Exception as e:  # noqa: BLE001
                 msg, ok = tr(str(e)), False
-            GLib.idle_add(self._done, msg, ok, path)
+            on_main(self._done, msg, ok, path)
         threading.Thread(target=work, daemon=True).start()
 
     def _done(self, msg, ok, path):

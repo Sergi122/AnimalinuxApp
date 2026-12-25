@@ -107,6 +107,21 @@ def test_virtual_screens_are_not_a_real_gpu(tmp_path):
     assert linux._has_gpu(str(drm), nv)
 
 
+@pytest.mark.parametrize("before, gpu, mint, after", [
+    (None, False, False, "cairo"),       # sin tarjeta gráfica: dibujo directo
+    ("ngl", False, True, "cairo"),       # Mint lo pone solo, porque OpenGL va emulado
+    ("ngl", True, True, "cairo"),        # …también con una tarjeta demasiado vieja
+    ("ngl", True, False, "ngl"),         # con tarjeta, quien lo puso fue el usuario
+    ("gl", False, True, "gl"),           # lo demás se respeta siempre
+    (None, True, True, None),
+])
+def test_drawing_mode_without_a_real_graphics_card(before, gpu, mint, after):
+    from animalinux.backends import linux
+    env = {} if before is None else {"GSK_RENDERER": before}
+    linux._pick_renderer(env, gpu, mint)
+    assert env.get("GSK_RENDERER") == after
+
+
 @pytest.mark.parametrize("renderer", ["cairo", "ngl"])
 def test_theme_has_no_css_errors(renderer, monkeypatch):
     from gi.repository import Gtk

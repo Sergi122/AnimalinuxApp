@@ -18,6 +18,8 @@ import time
 
 from gi.repository import Gio, GLib
 
+from ..mainloop import on_main
+
 STATE0 = {
     "music": False,        # algún reproductor MPRIS en «Playing»
     "cpu": 0.0,            # uso medio de CPU (0-100)
@@ -293,7 +295,7 @@ class SystemMonitor:
                 from ..backends import current as backend
                 if app not in (backend.APP_NAME, "animalinux", "python3",
                                "__main__.py", GLib.get_application_name()):
-                    GLib.idle_add(self._emit_notification)
+                    on_main(self._emit_notification)
         except Exception:  # noqa: BLE001
             pass
         # devolver el mensaje: si se descarta (None) también se pierde la
@@ -341,7 +343,7 @@ class SystemMonitor:
             try:
                 on = _sharing_now()
             finally:
-                GLib.idle_add(self._share_done, on)
+                on_main(self._share_done, on)
         threading.Thread(target=work, daemon=True).start()
 
     def _share_done(self, on):

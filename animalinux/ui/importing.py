@@ -17,6 +17,7 @@ from ..core import components  # noqa: E402
 from ..core import counter as _counter  # noqa: E402
 from ..core import image_processor as importer  # noqa: E402
 from ..i18n import N_, tr  # noqa: E402
+from ..mainloop import on_main  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 from . import kit  # noqa: E402
 from .previews import Previews  # noqa: E402
@@ -107,7 +108,7 @@ class Importer:
                 out, err = work(), None
             except Exception as e:  # noqa: BLE001
                 out, err = None, str(e) or type(e).__name__
-            GLib.idle_add(finish, out, err)
+            on_main(finish, out, err)
 
         def finish(out, err):
             self.shell.busy(None)
@@ -148,7 +149,7 @@ class Importer:
     def media(self, path, frames, method, life=False):
         """GIF, vídeo o imagen ya leídos → mascota de tipo GIF (o Con vida)."""
         def step(text, frac):
-            GLib.idle_add(self.shell.busy, tr("{texto}… {x1}%", texto=text, x1=int(frac * 100)))
+            on_main(self.shell.busy, tr("{texto}… {x1}%", texto=text, x1=int(frac * 100)))
 
         def work():
             lib = self.app.library
@@ -215,7 +216,7 @@ class PrepareWindow(Gtk.Window):
             clear = importer.already_has_transparency(frames[0])
         except Exception as e:  # noqa: BLE001
             frames, err, tex, clear = None, str(e) or type(e).__name__, None, False
-        GLib.idle_add(self._loaded, frames, err, tex, clear)
+        on_main(self._loaded, frames, err, tex, clear)
 
     def _loaded(self, frames, err, tex, clear):
         if err:

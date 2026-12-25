@@ -34,6 +34,7 @@ from . import bubble as _bubble
 from . import layers as _layers  # noqa: E402
 from ..backends.linux.hyprcursor import cursor_pos  # noqa: E402
 from .. import settings
+from ..mainloop import on_main, when_free
 
 _CSS_APPLIED = False
 
@@ -250,6 +251,9 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         LayerShell.init_for_window(self)
         LayerShell.set_layer(self, LayerShell.Layer.OVERLAY)
         LayerShell.set_namespace(self, "animalinux-mascot")
+        from ..backends.linux import cinnamon
+        if cinnamon.is_cinnamon_wayland():
+            cinnamon.new_surface_each_time(self)
         # La superficie es COMPACTA: solo el tamaño del sprite más un margen para
         # el squash/inclinación, anclada arriba-izquierda y movida por márgenes
         # de layer-shell. Una ventana fullscreen por mascota costaba ~40 MB de
@@ -410,7 +414,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         surf = self.get_surface()
         if surf is not None:
             surf.connect("layout", self._on_surface_layout)
-            surf.connect("enter-monitor", lambda *_: GLib.idle_add(self._on_monitor))
+            surf.connect("enter-monitor", lambda *_: on_main(self._on_monitor))
         self._region_key = None          # superficie nueva: hay que volver a mandarla
         self._update_input_region()
 
@@ -699,7 +703,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             self._react_to_touch()
         elif self.mode == "toy":
             if n_press >= 2:
-                GLib.idle_add(lambda: self._app.manager.remove_toy(self.anim["id"]) and False)
+                on_main(self._app.manager.remove_toy, self.anim["id"])
             else:
                 self.kick(random.choice((-1, 1)), 0.6)
         else:
@@ -719,7 +723,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             # gif estático: reubica el sprite ahora que conocemos el tamaño real
             self._set_position(self._x, self._y)
         self._schedule_anim()
-        GLib.idle_add(self._update_input_region)
+        when_free(self._update_input_region)
         # Sin tick callback permanente: el repintado se pide solo cuando cambia
         # la textura/posición (ver Clock). Un tick callback por mascota
         # despertaba al proceso en cada vsync (~60 Hz × nº de mascotas).

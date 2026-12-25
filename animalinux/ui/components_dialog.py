@@ -8,10 +8,11 @@ import threading
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import Gtk  # noqa: E402
 
 from ..core import components as comp  # noqa: E402
 from ..i18n import tr  # noqa: E402
+from ..mainloop import on_main, when_free  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 from . import kit  # noqa: E402
 
@@ -74,13 +75,13 @@ class ComponentsBox(Gtk.Box):
             errs = []
             for cid in cids:
                 bar = self._rows[cid][2]
-                GLib.idle_add(progress, bar, tr("Empezando…"), None)
+                on_main(progress, bar, tr("Empezando…"), None)
                 try:
-                    comp.install(cid, lambda text, frac, bar=bar: GLib.idle_add(progress, bar, text, frac))
+                    comp.install(cid, lambda text, frac, bar=bar: on_main(progress, bar, text, frac))
                 except Exception as e:  # noqa: BLE001
                     errs.append(f"{comp.describe(cid)[0]}: {e}")
-                GLib.idle_add(bar.set_visible, False)
-            GLib.idle_add(done, errs)
+                on_main(bar.set_visible, False)
+            on_main(done, errs)
 
         def done(errs):
             self._busy = False
@@ -107,4 +108,4 @@ class ComponentsWindow(Gtk.Window):
         sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, child=box)
         self.set_child(sc)
         if focus in comp.ORDER and comp.status(focus) == "missing":
-            GLib.idle_add(lambda: (self.list.install([focus]), False)[1])
+            when_free(self.list.install, [focus])

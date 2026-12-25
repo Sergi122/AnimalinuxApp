@@ -11,9 +11,8 @@ ayudante opcional), abre la cancha y arranca el partido. opts:
     rivals      1..4
     helper      bool          (una mascota de tu lado)
 """
-from gi.repository import GLib
-
 from ..i18n import tr
+from ..mainloop import on_main
 
 SPORTS = {
     "football": ("⚽", "Fútbol"),
@@ -103,7 +102,7 @@ def _start(app, sport, opts):
         if comp is not None:
             comp.match_over(m)
         # al terminar de cerrar la cancha (salvo que ya empezara otro partido)
-        GLib.idle_add(lambda: (_current is None and app.manager.give_back("sport"), False)[1])
+        on_main(lambda: _current is None and app.manager.give_back("sport"))
     match.on_end = ended
     _current = match
     comp = getattr(app, "companion", None)

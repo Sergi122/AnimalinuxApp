@@ -17,6 +17,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from ..core import counter as _c  # noqa: E402
 from ..i18n import N_, tr  # noqa: E402
+from ..mainloop import when_free  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 
 STEPS = tuple(N_(x) for x in (
@@ -107,7 +108,7 @@ class KeyboardDialog(Gtk.Window):
         btns.append(self._ok)
         box.append(btns)
         self._refresh()
-        GLib.idle_add(self._area.grab_focus)
+        when_free(self._area.grab_focus)
 
     # ── la imagen: default + capas en reposo ─────────────────────────────
     def _load_image(self):

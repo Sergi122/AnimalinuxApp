@@ -7,6 +7,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from ..core import gpu  # noqa: E402
 from ..i18n import t, tr  # noqa: E402
+from ..mainloop import on_main, when_free  # noqa: E402
 from ..overlay import BACKEND  # noqa: E402
 from . import kit, pet_bits  # noqa: E402
 from .previews import Previews  # noqa: E402
@@ -69,7 +70,7 @@ class PetsPage(kit.Page):
             self._fill()
         self._notices()
         if search and self._search.get_visible():
-            GLib.idle_add(lambda: (self._search.grab_focus(), False)[1])
+            when_free(self._search.grab_focus)
 
     def refresh(self):
         self._dirty = True
@@ -224,7 +225,7 @@ def ask_input(app, shell, done):
             ok = subprocess.run(inputfeel.grant_command(), capture_output=True, timeout=300).returncode == 0
         except Exception:  # noqa: BLE001
             ok = False
-        GLib.idle_add(finish, ok)
+        on_main(finish, ok)
 
     def finish(ok):
         if ok:

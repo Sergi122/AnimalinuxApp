@@ -15,6 +15,7 @@ from .. import community, paths  # noqa: E402
 from ..backends import current as backend  # noqa: E402
 from ..core import counter as _counter  # noqa: E402
 from ..i18n import N_, tr  # noqa: E402
+from ..mainloop import on_main  # noqa: E402
 from . import kit, pet_bits  # noqa: E402
 from .pets_page import turn  # noqa: E402
 
@@ -88,7 +89,7 @@ class DiscoverPage(kit.Page):
                 packs, err = community.list_packs(order), ""
             except Exception as e:  # noqa: BLE001
                 packs, err = [], str(e)[:200]
-            GLib.idle_add(done, packs, err)
+            on_main(done, packs, err)
 
         def done(packs, err):
             if gen != self._gen:
@@ -171,7 +172,7 @@ class DiscoverPage(kit.Page):
             except Exception:  # noqa: BLE001
                 tex = None
             if tex is not None:
-                GLib.idle_add(lambda: (pic.set_paintable(tex), False)[1])
+                on_main(pic.set_paintable, tex)
         threading.Thread(target=work, daemon=True).start()
 
     # ── añadir ──────────────────────────────────────────────────────────
@@ -189,7 +190,7 @@ class DiscoverPage(kit.Page):
             finally:
                 if path is not None:
                     path.unlink(missing_ok=True)
-            GLib.idle_add(done, aid, err)
+            on_main(done, aid, err)
 
         def done(aid, err):
             self._button(box, p, self.app.library.animations.get(aid))

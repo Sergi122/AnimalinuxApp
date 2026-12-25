@@ -118,12 +118,19 @@ def _has_gpu(drm="/sys/class/drm", nvidia="/proc/driver/nvidia"):
     return False
 
 
+def _pick_renderer(env, gpu, mint):
+    """Sin tarjeta gráfica (máquinas virtuales, equipos muy básicos) el dibujo
+    directo por CPU gasta la mitad y ocupa menos de la mitad de memoria que el
+    OpenGL emulado, que además deja la ventana siempre ocupada. Linux Mint pone
+    «ngl» al entrar cuando OpenGL va emulado, y solo entonces: no lo eligió el
+    usuario. Cualquier otro GSK_RENDERER se respeta."""
+    now = env.get("GSK_RENDERER", "")
+    if (not gpu and now in ("", "ngl")) or (mint and now == "ngl"):
+        env["GSK_RENDERER"] = "cairo"
+
+
 def prepare_process():
-    # Sin tarjeta gráfica (máquinas virtuales, equipos muy básicos) el dibujo
-    # directo por CPU gasta la mitad y ocupa menos de la mitad de memoria que
-    # el OpenGL emulado. Se puede cambiar con GSK_RENDERER.
-    if not _has_gpu():
-        os.environ.setdefault("GSK_RENDERER", "cairo")
+    _pick_renderer(os.environ, _has_gpu(), os.path.exists("/etc/X11/Xsession.d/01mint"))
     _ensure_x11_backend_for_non_wlroots_wayland()
     _ensure_layer_shell_preload()
 
@@ -215,6 +222,26 @@ def _platforms_sway():
     return [(x0, x1, y0) for (x0, y0, x1, _y1) in rects]
 
 
+def _platforms_cinnamon(width):
+    """Cinnamon en Wayland: se le pregunta por D-Bus al propio escritorio."""
+    global _LAST_RECTS
+    from . import cinnamon
+    rects = cinnamon.windows(width)
+    if rects is None:
+        return None
+    _LAST_RECTS = rects
+    return [(x0, x1, y0) for (x0, y0, x1, y1) in rects if x1 - x0 >= 80 and y1 - y0 >= 40]
+
+
+def desk_width():
+    """Ancho de todo el escritorio, en las unidades de GTK."""
+    try:
+        from gi.repository import Gdk
+        return max(g.x + g.width for g in (m.get_geometry() for m in Gdk.Display.get_default().get_monitors()))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _x11_scale():
     """Aumento de la pantalla: X11 cuenta en píxeles reales y GTK, en los suyos."""
     try:
@@ -275,10 +302,10 @@ def stop_bridges():
 
 
 def platforms_async(callback):
-    """En un hilo, sin tocar GDK: Sway, Hyprland o X11. KDE Wayland: lo que
-    mandó el puente de KWin."""
-    from gi.repository import GLib
-    from . import kwin
+    """En un hilo, sin tocar GDK: Sway, Hyprland, Cinnamon o X11. KDE Wayland:
+    lo que mandó el puente de KWin."""
+    from ...mainloop import on_main
+    from . import cinnamon, kwin
     if kwin.active():
         global _LAST_RECTS
         rects = kwin.bridge().rects
@@ -286,18 +313,21 @@ def platforms_async(callback):
             _LAST_RECTS = list(rects)
             plats = [(x0, x1, y0) for (x0, y0, x1, y1) in rects
                      if x1 - x0 >= 80 and y1 - y0 >= 40]
-            GLib.idle_add(lambda: callback(plats) and False)
+            on_main(callback, plats)
             return
 
     scale = _x11_scale()
+    width = desk_width() if cinnamon.is_cinnamon_wayland() else 0
 
     def work():
         plats = _platforms_sway() if os.environ.get("SWAYSOCK") else None
         if plats is None and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
             plats = _platforms_hyprctl()
+        if plats is None and width:
+            plats = _platforms_cinnamon(width)
         if plats is None:
             plats = _platforms_x11(scale)
-        GLib.idle_add(lambda: callback(plats) and False)
+        on_main(callback, plats)
 
     threading.Thread(target=work, daemon=True).start()
 
@@ -319,9 +349,10 @@ class _X11Fullscreen:
         return True
 
     def _ask(self, scale):
+        from ...mainloop import on_main
         from . import x11win
         snap = x11win.snapshot(scale, windows=False)
-        self._glib.idle_add(self._told, snap[1] if snap else None)
+        on_main(self._told, snap[1] if snap else None)
 
     def _told(self, rect):
         self._busy = False

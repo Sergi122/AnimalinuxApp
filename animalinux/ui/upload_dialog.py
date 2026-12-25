@@ -11,6 +11,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from .. import community  # noqa: E402
 from ..i18n import tr  # noqa: E402
+from ..mainloop import on_main  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
 
 
@@ -75,9 +76,9 @@ class UploadWindow(Gtk.Window):
                     app.library, aid, app.export_pack, app.export_animation)
                 meta["name"] = name[:60]
                 community.upload(kind, data, mime, prev, meta, author=author, description=desc)
-                GLib.idle_add(self._done, None)
+                on_main(self._done, None)
             except Exception as e:  # noqa: BLE001
-                GLib.idle_add(self._done, str(e))
+                on_main(self._done, str(e))
         threading.Thread(target=work, daemon=True).start()
 
     def _done(self, err):

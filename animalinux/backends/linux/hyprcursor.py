@@ -21,9 +21,12 @@ _PATH = _path()
 
 def cursor_pos():
     """(x, y) globales del cursor, o None si no hay Hyprland / falla.
-    En KDE Wayland, lo último que mandó el puente de KWin."""
+    En KDE Wayland, lo último que mandó el puente de KWin; en Cinnamon con
+    Wayland, lo último que contestó."""
     if _PATH is None:
-        from . import kwin
+        from . import cinnamon, desk_width, kwin
+        if cinnamon.is_cinnamon_wayland():
+            return cinnamon.cursor_pos(desk_width())
         return kwin.bridge().cursor_pos() if kwin.active() else None
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

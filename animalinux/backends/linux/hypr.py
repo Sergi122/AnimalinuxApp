@@ -8,7 +8,7 @@ import socket
 import threading
 from pathlib import Path
 
-from gi.repository import GLib
+from ...mainloop import on_main
 
 
 def _socket_path():
@@ -53,7 +53,7 @@ class HyprMonitor:
         # eventos tipo "fullscreen>>1" / "fullscreen>>0"
         if line.startswith("fullscreen>>"):
             active = line.split(">>", 1)[1].strip() == "1"
-            GLib.idle_add(self.on_fullscreen, active)
+            on_main(self.on_fullscreen, active)
 
     def stop(self):
         self._stop = True
@@ -92,7 +92,7 @@ class _HyprEvents:
                     line, buf = buf.split(b"\n", 1)
                     name, _, rest = line.decode("utf-8", "ignore").partition(">>")
                     for fn in self._subs.get(name, ()):
-                        GLib.idle_add(fn, rest)
+                        on_main(fn, rest)
         except OSError:
             pass
 

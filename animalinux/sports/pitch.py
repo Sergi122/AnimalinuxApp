@@ -15,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from ..overlay import BACKEND  # noqa: E402
+from ..mainloop import when_free  # noqa: E402
 
 _CSS = False
 
@@ -79,7 +80,7 @@ class PitchWindow(Gtk.Window):
             self.set_size_request(w, h + 1)
             self.connect("realize", lambda *_: _x11_hints.apply_ewmh_hints_early(self, keyboard=True))
             self.connect("map", lambda *_: (_x11_hints.apply_ewmh_hints_late(self, keyboard=True),
-                                            GLib.idle_add(self._move_x11),
+                                            when_free(self._move_x11),
                                             GLib.timeout_add(300, self._measure_offset),
                                             GLib.timeout_add(1500, self._measure_offset)))
 

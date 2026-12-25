@@ -76,8 +76,8 @@ animalinux --show
 ### Hyprland, Sway y KDE Plasma (Wayland)
 
 Instala también `gtk4-layer-shell` (`gir1.2-gtk4layershell-1.0` en Debian/Ubuntu; en
-Arch el paquete del AUR ya lo trae). En GNOME, Cinnamon, MATE y Xfce no hace falta:
-ahí la app usa su propio backend X11.
+Arch el paquete del AUR ya lo trae). Cinnamon con Wayland también lo usa. En GNOME, MATE,
+Xfce y Cinnamon con X11 no hace falta: ahí la app usa su propio backend X11.
 
 ### Windows
 

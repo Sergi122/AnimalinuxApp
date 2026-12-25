@@ -38,6 +38,7 @@ from .clock import Clock  # noqa: E402
 from . import bubble as _bubble
 from . import layers as _layers  # noqa: E402
 from .. import settings
+from ..mainloop import on_main, when_free
 
 _CSS_APPLIED = False
 
@@ -626,7 +627,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             self._react_to_touch()
         elif self.mode == "toy":
             if n_press >= 2:
-                GLib.idle_add(lambda: self._app.manager.remove_toy(self.anim["id"]) and False)
+                on_main(self._app.manager.remove_toy, self.anim["id"])
             else:
                 self.kick(random.choice((-1, 1)), 0.6)
         else:
@@ -694,7 +695,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         else:
             self._set_position(self._x, self._y)
         self._schedule_anim()
-        GLib.idle_add(self._update_input_region)
+        when_free(self._update_input_region)
         # Mantener vivo el frame clock en modo CONTINUO (ver normal_animation.py
         # para el porqué: evita que la mascota se congele bajo fullscreen ajeno).
         # (Probado desactivarlo para descartar que saturara al compositor: no

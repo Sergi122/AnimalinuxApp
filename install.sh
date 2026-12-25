@@ -132,7 +132,8 @@ pip install --user --break-system-packages --no-deps onnxruntime || {
 echo ">> Registrando AnimaLinux en el menú de aplicaciones..."
 BINDIR="$(python3 -m site --user-base)/bin"
 APP_BIN="$BINDIR/animalinux"
-mkdir -p ~/.local/share/applications
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp animalinux.png ~/.local/share/icons/hicolor/256x256/apps/animalinux.png
 # Generamos el .desktop con la RUTA ABSOLUTA para que el menú lo encuentre
 # aunque ~/.local/bin no esté en el PATH del lanzador.
 cat > ~/.local/share/applications/animalinux.desktop <<EOF
@@ -141,13 +142,15 @@ Type=Application
 Name=AnimaLinux
 Comment=Mascotas animadas en el escritorio
 Exec=$APP_BIN --show
-Icon=face-smile
+Icon=animalinux
 Terminal=false
 Categories=Utility;Graphics;
 Keywords=mascota;animacion;shimeji;desktop pet;
+StartupWMClass=dev.animalinux.App
 StartupNotify=false
 EOF
 update-desktop-database ~/.local/share/applications 2>/dev/null || true
+gtk-update-icon-cache -q -t ~/.local/share/icons/hicolor 2>/dev/null || true
 
 echo ""
 echo ">> Listo."
