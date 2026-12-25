@@ -40,6 +40,7 @@ def test_hyprland_line_goes_to_the_main_file_not_to_hypridle(home, monkeypatch):
     assert (d / "hyprland.conf").read_text().count("animalinux --daemon") == 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="solo Linux")
 @pytest.mark.parametrize("desktop", ["KDE", "ubuntu:GNOME", "X-Cinnamon", "MATE", "XFCE"])
 def test_other_desktops_use_xdg_even_with_an_old_hypr_folder(home, monkeypatch, desktop):
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
