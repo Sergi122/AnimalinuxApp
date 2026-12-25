@@ -187,6 +187,90 @@ def test_actions_xml_de_cada_personaje_en_conf(tmp_path):
     assert n == {"A": 2, "B": 3}
 
 
+# --- todo lo que abren Shimeji-ee y ShimeLinux ---------------------------------
+def _num(p, n, box=(44, 60, 84, 128), size=(128, 128)):
+    """Un dibujo que lleva su número en el color: así se sabe cuál salió en cada pose."""
+    im = Image.new("RGBA", size, (0, 0, 0, 0))
+    im.paste((n, 100, 200, 255), box)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    im.save(p)
+
+
+def _nums(library, aid, pose):
+    out = []
+    for f in sorted((library.frames_dir(aid) / pose).glob("frame_*.png")):
+        im = Image.open(f)
+        x0, y0, x1, y1 = im.getbbox()
+        out.append(im.getpixel(((x0 + x1) // 2, (y0 + y1) // 2))[0])
+    return out
+
+
+def _act(name, *poses, tipo="Move"):
+    return (f'<Action Name="{name}" Type="{tipo}" BorderType="Floor"><Animation>'
+            + "".join(f'<Pose Image="{i}" ImageAnchor="{a}" Velocity="0,0" Duration="6"/>' for i, a in poses) + '</Animation></Action>')
+
+
+@pytest.mark.parametrize("nombre", ["動作.xml", "Actions.xml", "one.xml"])
+@pytest.mark.parametrize("enc", ["utf-8-sig", "shift_jis"])
+def test_actions_xml_en_japones(library, tmp_path, nombre, enc):
+    """El Shimeji original: etiquetas y acciones en japonés."""
+    r = tmp_path / "ja"
+    for i in range(1, 47): _num(r / "img" / "Neko" / f"shime{i}.png", i)
+    (r / "conf").mkdir()
+    cuerpo = "".join(f'<動作 名前="{n}" 種類="{t}" 枠="地面"><アニメーション>' + "".join(
+        f'<ポーズ 画像="/shime{i}.png" 基準座標="64,128" 移動速度="-2,0" 長さ="6"/>' for i in imgs) + '</アニメーション></動作>'
+        for n, t, imgs in (("立つ", "静止", [30]), ("歩く", "移動", [40, 41]), ("座る", "静止", [42]), ("ずりずり", "移動", [43])))
+    (r / "conf" / nombre).write_bytes((f'<?xml version="1.0" encoding="{enc.removesuffix("-sig")}" ?><マスコット xmlns="http://www.group-finity.com/Mascot">'
+                                       f'<動作リスト>{cuerpo}</動作リスト></マスコット>').encode(enc))
+    aid, _ = folderimport.import_folder(library, r)
+    assert [set(_nums(library, aid, p)) for p in ("", "walk", "sit", "crawl", "fall")] == [{30}, {40, 41}, {42}, {43}, {4}]
+
+
+def test_dibujos_con_otros_nombres(library, tmp_path):
+    """Sin shime1.png: los dibujos son los que diga su actions.xml."""
+    r = tmp_path / "shimelinux"
+    for i in (1, 2, 3): _num(r / "img" / "Zorro" / f"pose{i}.png", i)
+    _xml(r, _act("Stand", ("/pose1.png", "64,128"), tipo="Stay") + _act("Walk", ("/pose2.png", "64,128"), ("/pose3.png", "64,128")), "img/Zorro/conf")
+    _xml(r, _act("Stand", ("/shime1.png", "64,128"), tipo="Stay"))           # el común, que no es el suyo
+    aid, _ = folderimport.import_folder(library, r)
+    assert [a["name"] for a in library.animations.values()] == ["Zorro"]
+    assert set(_nums(library, aid, "")) == {1} and _nums(library, aid, "walk") == [2, 3]
+
+
+def test_acciones_con_otros_nombres(library, tmp_path):
+    """Se reconocen por lo que hacen: quieta en el suelo, moverse por el suelo, caer…"""
+    r = tmp_path / "Rana"
+    for i in (1, 2, 3, 4): _num(r / f"r{i}.png", i)
+    _xml(r, _act("Quieta", ("/r1.png", "64,128"), tipo="Stay") + _act("Saltitos", ("/r2.png", "64,128"), ("/r3.png", "64,128"))
+         + '<Action Name="Plof" Type="Embedded" Class="com.group_finity.mascot.action.Fall"><Animation>' + _pose("/r4.png", 5) + '</Animation></Action>')
+    aid, _ = folderimport.import_folder(library, r)
+    assert [_nums(library, aid, p) for p in ("", "walk", "fall")] == [[1, 1], [2, 3], [4, 4]]
+
+
+def test_dibujos_en_subcarpetas(library, tmp_path):
+    r = tmp_path / "Pez"
+    _num(r / "shime1.png", 1)
+    _num(r / "Andar" / "a.png", 40); _num(r / "b.png", 41); _num(tmp_path / "fuera.png", 99)
+    _xml(r, _act("Walk", ("/andar/A.png", "64,128"), ("/no-existe/b.png", "64,128"), ("/../fuera.png", "64,128")))
+    aid, _ = folderimport.import_folder(library, r)
+    assert _nums(library, aid, "walk") == [40, 41]                # y nunca sale de la carpeta del pack
+
+
+def test_los_pies_van_donde_dice_el_ancla(library, tmp_path):
+    """Dibujos con aire debajo o de otro tamaño: ImageAnchor dice dónde pisan."""
+    r = tmp_path / "Alto"
+    _num(r / "shime1.png", 1)
+    _num(r / "shime2.png", 2, box=(44, 40, 84, 108))
+    _num(r / "shime3.png", 3, box=(10, 20, 50, 90), size=(100, 100))
+    _num(r / "shime4.png", 4, box=(44, 0, 84, 128))
+    _xml(r, _act("Walk", ("/shime1.png", "64,128"), ("/shime2.png", "64,108"), ("/shime3.png", "30,90")))
+    aid, _ = folderimport.import_folder(library, r)
+    fd = library.frames_dir(aid)
+    cajas = [Image.open(f).getbbox() for d in ("", "walk", "fall") for f in sorted((fd / d).glob("frame_*.png"))]
+    (ancho, alto), = {Image.open(f).size for f in fd.rglob("frame_*.png")}
+    assert {c[3] for c in cajas} == {alto} and {(c[0] + c[2]) / 2 for c in cajas} == {ancho / 2}       # misma línea y mismo centro
+
+
 def _bongo(d, keys, size=(120, 70)):
     res = d / "resources"
     for sub in ("left-keys", "right-keys"): (res / sub).mkdir(parents=True)

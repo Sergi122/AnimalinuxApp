@@ -13,7 +13,9 @@ Shimeji-ee también trae VARIOS personajes juntos:  img/<Personaje>/shime1.png
 
 Los números de imagen significan siempre lo mismo (shime1 = de pie, shime2/3 =
 pasos, shime4 = cayendo…). Si la carpeta trae su propio actions.xml se usa ése;
-si no, la tabla estándar de abajo.
+si no, la tabla estándar de abajo. Con actions.xml los dibujos pueden llamarse
+como sea y estar en subcarpetas, y puede venir en japonés (動作.xml), como el
+Shimeji original: ShimeLinux y Shimeji-ee abren todo eso.
 
 Las imágenes de Shimeji miran a la IZQUIERDA y las de AnimaLinux a la DERECHA
 (la app espeja para caminar al otro lado), así que aquí se voltean.
@@ -59,15 +61,39 @@ POSE_MAP = {
     "crawl": ["Creep"],
 }
 
+AIR = {"jump", "fall", "grab", "climb"}     # sin pies en el suelo: su ancla no dice dónde pisa
+
+# el actions.xml, con los nombres que le dejan los descompresores (los mismos que prueba Shimeji-ee)
+XML_NAMES = ("actions.xml", "動作.xml", "õïòõ¢£.xml", "¦-º@.xml", "ô«ìý.xml", "one.xml", "1.xml")
+# el Shimeji original va en japonés: etiquetas, atributos y nombres de las acciones
+JAPANESE = {
+    "動作": "Action", "アニメーション": "Animation", "名前": "Name", "画像": "Image", "長さ": "Duration",
+    "基準座標": "ImageAnchor", "種類": "Type", "枠": "BorderType", "クラス": "Class",
+    "静止": "Stay", "移動": "Move", "地面": "Floor",
+    "立つ": "Stand", "歩く": "Walk", "落ちる": "Falling", "抵抗する": "Resisting", "ジャンプ": "Jumping",
+    "寝そべる": "Sprawl", "座る": "Sit", "座って見上げる": "SitAndLookUp", "壁を登る": "ClimbWall",
+    "ずりずり": "Creep", "跳ねる": "Bouncing",
+}
+# packs que llaman a sus acciones de otra forma: se reconocen por lo que hacen
+ROLES = {("Stay", "Floor"): "Stand", ("Move", "Floor"): "Walk", "Fall": "Falling", "Regist": "Resisting", "Jump": "Jumping"}
+
 TICK_MS = 40            # las duraciones de Shimeji van en pasos de 40 ms
 MAX_HOLD, MAX_FRAMES = 24, 60
 
 
 def _set_dirs(folder):
-    """Carpetas que contienen shime1.png (cada una = un personaje)."""
-    def has_first(d):
-        return d.name.lower() != "unused" and any(f.name.lower() == "shime1.png" for f in d.iterdir())
-    return paths.find_dirs(folder, has_first)
+    """Carpetas con los dibujos de un personaje (cada una = un personaje)."""
+    def is_set(d):
+        names = {f.name.lower() for f in d.iterdir()}
+        if d.name.lower() == "unused" or not any(n == "conf" or n.endswith((".png", ".xml")) for n in names):
+            return False
+        if "shime1.png" in names:
+            return True
+        # dibujos con otros nombres: los que diga su actions.xml
+        xml = _find_actions_xml(d, folder)
+        acts, roles = _parse_actions(xml) if xml else ({}, {})
+        return any(_resolve(d, img) for k in ("Stand", "Walk") for (img, _a), _t in acts.get(k) or roles.get(k) or [])
+    return paths.find_dirs(folder, is_set)
 
 
 def is_shimeji(folder):
@@ -78,43 +104,66 @@ def _find_actions_xml(set_dir, root):
     """El actions.xml de este personaje o, si no tiene, el común del pack."""
     up = [set_dir.parent, set_dir.parent.parent, Path(root)]
     for d in [set_dir / "conf", set_dir] + [b / "conf" / set_dir.name for b in up] + [b / "conf" for b in up]:
-        if (d / "actions.xml").is_file():
-            return d / "actions.xml"
+        if d.is_dir():
+            files = {f.name.lower(): f for f in d.iterdir()}
+            for n in XML_NAMES:
+                if n in files and files[n].is_file():
+                    return files[n]
     return None
 
 
+def _read_xml(path):
+    try:
+        return ET.parse(path).getroot()
+    except (ValueError, LookupError):           # Shift_JIS y parecidos: el lector de Python no los abre
+        raw = Path(path).read_bytes()
+        enc = re.search(rb"""encoding=["']([\w.-]+)""", raw[:200])
+        return ET.fromstring(re.sub(r"^\s*<\?xml.*?\?>", "", raw.decode(enc.group(1).decode() if enc else "utf-8")))
+
+
 def _parse_actions(xml_path):
-    """{NombreAcción: [(imagen, duración)]} leyendo un actions.xml (sin espacio de
-    nombres; Shimeji-ee lo usa en japonés o inglés, aquí basta el atributo Image).
+    """Lee un actions.xml, en inglés o en japonés. Devuelve dos tablas
+    {acción: [((imagen, ancla), duración)]}: por su nombre y por lo que hace.
     Si una acción trae varias animaciones, cada una es para un caso (subir, bajar…):
     se toma la primera."""
     def tag(el):
-        return el.tag.split("}")[-1] if isinstance(el.tag, str) else ""
+        name = el.tag.split("}")[-1] if isinstance(el.tag, str) else ""
+        return JAPANESE.get(name, name)
+
+    def attrs(el):
+        return {JAPANESE.get(k, k): v for k, v in el.attrib.items()}
 
     def images(el):
         out = []
-        for pose in el.iter():
-            img = pose.get("Image")
-            if img:
+        for pose in map(attrs, el.iter()):
+            if pose.get("Image"):
                 try:
                     ticks = max(1, int(pose.get("Duration") or 1))
                 except ValueError:                  # puede ser una fórmula
                     ticks = 1
-                out.append((re.split(r"[/\\\\]", img.strip())[-1], ticks))
+                try:
+                    x, y = (int(float(n)) for n in pose.get("ImageAnchor", "").split(","))
+                except ValueError:
+                    x = y = None
+                out.append(((pose["Image"], None if x is None else (x, y)), ticks))
         return out
+    acts, roles = {}, {}
     try:
-        tree = ET.parse(xml_path)
+        tree = _read_xml(xml_path)
     except (ET.ParseError, OSError, ValueError, LookupError):
-        return {}
-    acts = {}
+        return acts, roles
     for el in tree.iter():
-        name = el.get("Name")
+        at = attrs(el)
+        name = JAPANESE.get(at.get("Name"), at.get("Name"))
         if tag(el) != "Action" or not name or name in acts:
             continue
         imgs = next(filter(None, (images(a) for a in el if tag(a) == "Animation")), None) or images(el)
         if imgs:
             acts[name] = imgs
-    return acts
+            kind = tuple(JAPANESE.get(at.get(k), at.get(k)) for k in ("Type", "BorderType"))
+            role = ROLES.get(kind) or ROLES.get((at.get("Class") or "").split(".")[-1])
+            roles.setdefault(role, imgs)
+    return acts, roles
 
 
 def _timed(imgs, fps):
@@ -127,42 +176,88 @@ def _timed(imgs, fps):
     return [n for (n, _t), r in zip(imgs, reps) for _ in range(max(1, int(r * k)))]
 
 
-def _load(set_dir, filename, cache):
-    if filename not in cache:
-        p = set_dir / filename
-        if not p.is_file():
-            # algunos packs ponen mayúsculas distintas
-            low = {f.name.lower(): f for f in set_dir.iterdir()}
-            p = low.get(filename.lower())
-        im = None
-        if p is not None:
-            try:
+def _resolve(set_dir, image):
+    """El archivo de un dibujo, tal como lo nombra el actions.xml («/andar/a.png»).
+    Si no está ahí se busca solo por su nombre; las mayúsculas dan igual."""
+    parts = [p for p in re.split(r"[/\\]+", image.strip()) if p not in ("", ".", "..") and ":" not in p]
+    for names in (parts, parts[-1:]):
+        p = Path(set_dir)
+        for n in names:
+            q = p / n
+            if not q.exists():
+                q = next((f for f in p.iterdir() if f.name.lower() == n.lower()), None) if p.is_dir() else None
+            p = q
+            if p is None:
+                break
+        if names and p is not None and p.is_file():
+            return p
+    return None
+
+
+def _load(set_dir, image, anchor, cache):
+    """(dibujo mirando a la derecha, punto donde pisa), o None si no se puede leer."""
+    if image not in cache:
+        cache[image] = None
+        p = _resolve(set_dir, image)
+        try:
+            if p is not None:
                 im = Image.open(p).convert("RGBA")
-                im = im.transpose(Image.FLIP_LEFT_RIGHT)       # izquierda -> derecha
-                im = importer._clamp_size(im)
-            except Exception:  # noqa: BLE001
-                im = None
-        cache[filename] = im
-    return cache[filename]
+                w = im.width
+                im = importer._clamp_size(im.transpose(Image.FLIP_LEFT_RIGHT))       # izquierda -> derecha
+                cache[image] = im, im.width / w
+        except Exception:  # noqa: BLE001
+            pass
+    if cache[image] is None:
+        return None
+    im, k = cache[image]
+    if anchor is None:
+        return im, (im.width // 2, im.height)
+    return im, (min(im.width, max(0, im.width - round(anchor[0] * k))), min(im.height, max(0, round(anchor[1] * k))))
+
+
+def _align(poses):
+    """{pose: [dibujo]} con todos los pies en la misma línea. Cada dibujo de Shimeji
+    dice en qué punto pisa (ImageAnchor): sin mirarlo, los de distinto tamaño o con
+    aire debajo daban saltitos al caminar."""
+    poses = {p: [(f, a if p not in AIR else (f.width // 2, f.height)) for f, a in fr] for p, fr in poses.items()}
+    every = [x for fr in poses.values() for x in fr]
+    if len({(f.size, a) for f, a in every}) == 1 and every[0][1] == (every[0][0].width // 2, every[0][0].height):
+        return {p: [f for f, _a in fr] for p, fr in poses.items()}
+    floor = [x for p, fr in poses.items() if p not in AIR for x in fr]
+    half = max(max(a[0], f.width - a[0]) for f, a in every)
+    below = max([0] + [(f.getbbox() or (0, 0, 0, 0))[3] - a[1] for f, a in floor])      # lo que cuelga bajo los pies
+    high = max([a[1] + below for _f, a in floor] + [f.height for p in AIR for f, _a in poses.get(p, [])])
+    done = {}                       # un dibujo que se repite (lo que dura más) se coloca una sola vez
+
+    def place(f, a, air):
+        if (id(f), a, air) in done:
+            return done[id(f), a, air]
+        c = done[id(f), a, air] = Image.new("RGBA", (2 * half, high), (0, 0, 0, 0))
+        c.paste(f, (half - a[0], high - f.height if air else high - below - a[1]))
+        return c
+    return {p: [place(f, a, p in AIR) for f, a in fr] for p, fr in poses.items()}
 
 
 def scan_set(set_dir, root=None, fps=8):
     """Devuelve {pose: [frames RGBA]} de un personaje Shimeji."""
     set_dir = Path(set_dir)
     xml = _find_actions_xml(set_dir, root or set_dir)
-    custom = _parse_actions(xml) if xml else {}
+    acts, roles = _parse_actions(xml) if xml else ({}, {})
     cache = {}
     poses = {}
     for pose, actions in POSE_MAP.items():
         for act in actions:
-            names = _timed(custom.get(act) or [], fps) or [f"shime{n}.png" for n in STANDARD.get(act, [])]
-            frames = [f for f in (_load(set_dir, n, cache) for n in names) if f is not None]
+            standard = [((f"shime{n}.png", None), 1) for n in STANDARD.get(act, [])]
+            for imgs in (acts.get(act), standard, roles.get(act)):
+                frames = [f for f in (_load(set_dir, *n, cache) for n in _timed(imgs or [], fps)) if f is not None]
+                if frames:
+                    break
             if frames:
                 if len(frames) == 1:          # una sola imagen: se repite (Shimeji usa poses
                     frames = frames * 2       # fijas para saltar/caer; aquí se anima igual)
                 poses[pose] = frames
                 break
-    return poses
+    return _align(poses) if poses else poses
 
 
 def _save_pet(library, poses, name, fps):
