@@ -24,6 +24,7 @@
 
 <header class="nav">
   <a class="brand" href="/en"><img src="assets/logo.png" alt="">AnimaLinux</a>
+  <a class="l hide" href="#facil">The app</a>
   <a class="l hide" href="#features">Features</a>
   <a class="l hide" href="#compania">Company</a>
   <a class="l hide" href="#deportes">Sports</a>
@@ -40,11 +41,11 @@
 <section class="hero">
   <div class="wrap g" data-hero>
     <div>
-      <a class="pill" href="https://github.com/Sergi122/AnimalinuxApp/releases"><b>v0.8.8</b> New: GNOME mode, pets 3× lighter →</a>
+      <a class="pill" href="https://github.com/Sergi122/AnimalinuxApp/releases"><b>v0.9.0</b> New: easy window, tutorials and clearer games →</a>
       <h1 data-words>Pixel art pets that <span class="grad">live</span> on your Linux desktop</h1>
       <p class="sub">They walk around, dance to your music and play sports, and you can draw your own with the built in editor. Works on Hyprland, Sway, KDE, GNOME, Xfce and Windows.</p>
       <div class="acts">
-        <a class="btn primary" id="dl-main" href="#instalar" data-win="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.8/AnimaWin-Setup-0.8.8.exe">Install now ↓</a>
+        <a class="btn primary" id="dl-main" href="#instalar" data-win="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe">Install now ↓</a>
         <a class="btn" href="https://animalinux-community.web.app">🔍 Browse pets</a>
         <a class="btn" href="https://github.com/Sergi122/AnimalinuxApp">GitHub</a>
         <a class="btn" href="https://discord.gg/wshjY2WChB">💬 Discord</a>
@@ -68,6 +69,29 @@
 
 <section class="statement"><div class="wrap">
   <p class="scrub-text">Draw a character. Give it poses. <em>Watch it walk, jump and grab your mouse</em> on top of your own windows.</p>
+</div></section>
+
+<section id="facil"><div class="wrap">
+  <p class="eyebrow rv">The app</p>
+  <h2 class="rv">Easy <span class="grad">from the first minute</span>.</h2>
+  <p class="lede rv">Switch a pet on and it appears on your desktop. Want to make your own? The app teaches you step by step, with animated drawings and in your language.</p>
+  <div class="edgrid">
+    <article class="card edcard rv" data-tilt>
+      <img class="shot" src="assets/ventana_mascotas_en.webp" alt="“My pets” window with several pets and their switches" loading="lazy">
+      <h3>🐾 My pets</h3>
+      <p>A switch to turn it on, and a page for its size, speed and movements.</p>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:80ms">
+      <img class="shot" src="assets/ventana_aprender_en.webp" alt="“Learn” window with the tutorials" loading="lazy">
+      <h3>📖 Learn to make your own</h3>
+      <p>Complete tutorials: from a GIF, drawing it, connected to your keyboard, how to organise the folders and how to share it.</p>
+    </article>
+    <article class="card edcard rv" data-tilt style="--d:160ms">
+      <img class="shot" src="assets/ventana_jugar_en.webp" alt="“Play” window with the five sports" loading="lazy">
+      <h3>🎮 Play without a manual</h3>
+      <p>Before each match, drawings show you what to do and how to win.</p>
+    </article>
+  </div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -99,7 +123,7 @@
   <p class="eyebrow rv">Editors</p>
   <h2 class="rv">Make your pet <span class="grad">without leaving the app</span>.</h2>
   <p class="lede rv">Built-in editors, the same on Linux and Windows. Draw, animate, import, export and save each pose with one click.</p>
-  <div class="edgrid">
+  <div class="edgrid two">
     <article class="card edcard rv" data-tilt>
       <img class="shot" loading="lazy" src="assets/editor_pixel_windows.webp" alt="AnimaLinux pixel editor">
       <h3>✏️ Pixel editor <small>Aseprite-style</small></h3>
@@ -122,18 +146,31 @@
         <li>Reference audio (with <code>mpv</code>), GIF or MP4 export (with <code>ffmpeg</code>) and <code>.alproj</code> projects.</li>
       </ul>
     </article>
-    <article class="card edcard rv" data-tilt style="--d:160ms">
-      <div class="ico big">🎞</div>
-      <h3>Frame-by-frame editor</h3>
-      <ul>
-        <li>Canvas with onion skin (you see the previous frame faintly).</li>
-        <li>Timeline: add, duplicate, delete and move frames.</li>
-        <li>Pose each frame: move, rotate, scale and flip.</li>
-        <li>Checks before saving as a pose, with guided tips for the poses you are missing.</li>
-      </ul>
-    </article>
   </div>
   <p class="note rv">Real screenshots of AnimaLinux on Windows 10, with what the automated test draws.</p>
+</div></section>
+
+<section id="modos"><div class="wrap">
+  <p class="eyebrow rv">Kinds</p>
+  <h2 class="rv">Three kinds <span class="grad">of pet</span>.</h2>
+  <p class="lede rv">Choose how you want it on your desktop.</p>
+  <div class="modes">
+    <div class="card mode life rv" data-tilt>
+      <div class="stage"><img src="assets/ejemplo_vida_default.png" alt=""></div>
+      <h3>🧬 Living</h3>
+      <p>Walks on its own, jumps, waves, gets angry, sleeps, climbs windows and reacts to the cursor.</p>
+    </div>
+    <div class="card mode typing rv" data-tilt style="--d:80ms">
+      <div class="stage"><img src="assets/gato_teclado.webp" alt="An orange cat types, moves the mouse and then picks up a gamepad" loading="lazy"></div>
+      <h3>⌨ Keyboard</h3>
+      <p>Sits on your screen and types along: it presses the same keys as you, moves the mouse and, if you plug in a gamepad, picks one up and plays.</p>
+    </div>
+    <div class="card mode gif rv" data-tilt style="--d:160ms">
+      <div class="stage"><img src="assets/ejemplo_sinvida.png" alt=""></div>
+      <h3>🖼 GIF</h3>
+      <p>An animation that loops in place. Any GIF, video or photo works.</p>
+    </div>
+  </div>
 </div></section>
 
 <section id="compania"><div class="wrap">
@@ -141,7 +178,7 @@
   <h2 class="rv">A pet that <span class="grad">lives with you</span>.</h2>
   <p class="lede rv">It reacts to what happens on your PC, plays with you and with the others, and helps you study or work.</p>
   <div class="mkgrid" style="margin-top:34px">
-    <div class="card rv"><b>⌨ Keeps you company while you type</b><span>They stop, look at you and nod with each key; type fast and they dance. Only <i>that</i> you typed is detected, never <i>what</i>.</span></div>
+    <div class="card rv"><b>⌨ Types along with you</b><span>Keyboard pets press the same keys as you and count today's total. Keys are shown for an instant and forgotten; other pets never feel your keyboard.</span></div>
     <div class="card rv" style="--d:60ms"><b>🎵 Dances to your music</b><span>Spotify, mpv, the browser… when something plays, it dances.</span></div>
     <div class="card rv" style="--d:120ms"><b>🥵 Gets tired when the CPU is maxed out</b><span>Walks slowly, pants and won't jump.</span></div>
     <div class="card rv"><b>❗ Jumps at notifications</b><span>A little hop and a «!» every time one arrives.</span></div>
@@ -182,14 +219,14 @@
   <h2 class="rv">Ready in <span class="grad">a minute</span>.</h2>
   <p class="lede rv" id="inst-lede">Pick your system. <span id="os-hint"></span></p>
   <div class="dlrow rv">
-    <a class="dl card" id="dl-card-win" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.8/AnimaWin-Setup-0.8.8.exe">
-      <img class="dli-img" src="assets/animawin.png" alt="AnimaWin logo"><div><b>AnimaWin · Windows 10 / 11</b><small>.exe installer · 161 MB · everything included · updates itself</small></div><span class="go">⬇ Download</span>
+    <a class="dl card" id="dl-card-win" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe">
+      <img class="dli-img" src="assets/animawin.png" alt="AnimaWin logo"><div><b>AnimaWin · Windows 10 / 11</b><small>.exe installer · 143 MB · everything included · updates itself</small></div><span class="go">⬇ Download</span>
     </a>
     <a class="dl card" id="dl-card-linux" href="#instalar" data-tab-go="arch">
       <img class="dli-img" src="assets/logo.png" alt="AnimaLinux logo"><div><b>AnimaLinux · Linux</b><small>AUR, pip or per-distro install</small></div><span class="go">See instructions ↓</span>
     </a>
   </div>
-  <p class="note rv">SHA-256 of the Windows installer: <code>c85230f65c6aaa459a85e264b79733731fce7fde1476207a406d855f0ca1eaf4</code></p>
+  <p class="note rv">SHA-256 of the Windows installer: <code>b8134939fd141330800044b7d67e1dab627c49a5ea8001827895877e871dde97</code></p>
   <div class="tabs rv">
     <button class="tab" data-tab="windows">Windows 10 / 11</button>
     <button class="tab on" data-tab="arch">Arch / Manjaro</button>
@@ -201,9 +238,9 @@
     <div class="panel" id="tab-windows"><div class="winbox">
       <h3><img class="h3-logo" src="assets/animawin.png" alt=""> AnimaWin for Windows <small>(beta)</small></h3>
       <p>AnimaWin is AnimaLinux for Windows: the same editors and the same living pets. A single <code>.exe</code> with everything included (no Python or GTK to install) that installs for your user, without admin rights.</p>
-      <a class="btn primary" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.8.8/AnimaWin-Setup-0.8.8.exe" id="dl-win">⬇ Download AnimaWin for Windows <small>(v0.8.8 · ~141 MB)</small></a>
+      <a class="btn primary" href="https://github.com/Sergi122/AnimalinuxApp/releases/download/win-v0.9.0/AnimaWin-Setup-0.9.0.exe" id="dl-win">⬇ Download AnimaWin for Windows <small>(v0.9.0 · ~143 MB)</small></a>
       <ol>
-        <li>Download and run <code>AnimaWin-Setup-0.8.8.exe</code>.</li>
+        <li>Download and run <code>AnimaWin-Setup-0.9.0.exe</code>.</li>
         <li>If Windows shows «SmartScreen», click <b>More info → Run anyway</b> (the installer is not signed yet).</li>
         <li>The main window opens; the pet stays on the desktop and the icon in the tray.</li>
         <li><b>It updates itself:</b> it checks for new versions when it opens, verifies the installer's SHA-256 and reinstalls with one click.</li>

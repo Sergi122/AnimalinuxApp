@@ -129,12 +129,13 @@ h2{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.08;margin:0 0 14px}
 .stat span{color:var(--dim);font-size:.9rem}
 
 /* modos */
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:760px){.modes{grid-template-columns:1fr}}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:900px){.modes{grid-template-columns:1fr}}
 .mode{text-align:center;padding:34px 26px}
 .mode .stage{height:200px;display:grid;place-items:end center;margin-bottom:10px}
 .mode img{max-height:190px;image-rendering:pixelated;filter:drop-shadow(0 16px 20px rgba(0,0,0,.5));transition:transform .5s var(--ease)}
 .mode.life:hover img{animation:hop .7s var(--ease)}
+.mode.typing img{image-rendering:auto;max-width:100%}
 .mode.gif img{animation:spin 6s ease-in-out infinite}
 @keyframes spin{0%,100%{transform:rotate(-4deg) translateY(0)}50%{transform:rotate(4deg) translateY(-8px)}}
 
@@ -244,6 +245,9 @@ body::after{content:"";position:fixed;inset:0;z-index:70;pointer-events:none;opa
 
 /* editores y descargas */
 .edgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:34px}
+.edgrid.two{grid-template-columns:1fr 1fr}
+@media(max-width:760px){.edgrid.two{grid-template-columns:1fr}}
+.edcard p{margin:0;color:var(--dim);line-height:1.6}
 .edcard{padding:22px;display:flex;flex-direction:column;gap:12px}
 .edcard h3{margin:4px 0 0;font:700 1.2rem "Inter",sans-serif}.edcard h3 small{display:block;color:var(--dim);font-weight:500;font-size:.8rem;margin-top:3px}
 .edcard .shot{width:100%;border-radius:12px;border:1px solid var(--line);display:block;aspect-ratio:16/10;object-fit:cover;object-position:top left}
