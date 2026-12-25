@@ -33,6 +33,7 @@ from gi.repository import Gtk, Gdk, GLib, Gio
 
 from ..i18n import tr, N_
 from ..mainloop import when_free
+from ..pack import pose_to_save
 from . import anim_engine as ae
 from .anim_canvas import AnimCanvas
 from .anim_widgets import Timeline, ToolProps, LayerProps, ColorDock, CameraDock
@@ -1036,6 +1037,8 @@ class PaintEditor(Gtk.Window):
         from .keydraw import save_if_key
         if save_if_key(self, pose, self.canvas.to_pil(self._range()[0])):
             return
+        pose = pose_to_save(self.app.library, self.anim_id, pose)
+        self.pose_entry.set_text(pose)
         s = self.canvas.scene; fps = s.fps
         n = len(self._range())
         if self.anim_id is None:

@@ -18,6 +18,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from .pack import safe_names
+
 SUPABASE_URL = "https://vutmbldvzgqcqenuzjav.supabase.co"
 SUPABASE_ANON = "sb_publishable_TpezmyjjZmEoDeP47E8h7A_IjJ4maa9"
 GALLERY = "https://animalinux-community.web.app/"
@@ -79,7 +81,7 @@ def build_payload(library, anim_id, export_pack, export_gif):
     if len(data) > MAX_MB * 1024 * 1024:
         raise UploadError(f"> {MAX_MB} MB")
     meta = {"name": anim.get("name", "Mascota")[:60], "fps": int(anim.get("fps", 12)),
-            "poses": list(anim.get("poses", ["default"]))}
+            "poses": list(safe_names(anim.get("poses", ["default"])).values())}
     prev = _preview_png(library.frames_dir(anim_id)) if kind != "gif" else None
     return kind, data, mime, prev, meta
 

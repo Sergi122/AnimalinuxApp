@@ -45,11 +45,56 @@ MAX_PACK_BYTES = 200 * 1024 * 1024   # 200 MB: tope de seguridad al importar
 MAX_MEMBER_BYTES = 20 * 1024 * 1024  # un fotograma PNG
 MAX_TOTAL_BYTES = 600 * 1024 * 1024  # todo el pack descomprimido
 MAX_MEMBERS = 3000
-# nombre de pose seguro: se usa como nombre de carpeta (en Windows "C:", "CON",
-# "..", rutas con \ o / serían peligrosos)
-_POSE_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+# nombre de pose que admiten la galería, la web y todas las versiones de la app
+_POSE_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
+# lo que se acepta al abrir un pack: hay algunos con «mi baile» o «enojón». Nunca
+# rutas ni nombres peligrosos en Windows ("C:", "CON", ".."); se guarda ya limpio
+_ODD_POSE_RE = re.compile(r"[^/\\:\x00-\x1f]{1,40}")
 _WIN_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
                  *(f"lpt{i}" for i in range(1, 10))}
+
+
+# ----------------------------------------------------------------------
+# NOMBRES DE LOS MOVIMIENTOS
+# ----------------------------------------------------------------------
+def safe_pose(name):
+    """Nombre con el que se guarda un movimiento. Quien dibuja escribe lo que
+    quiere («mi baile», «enojón»); la carpeta y el archivo llevan solo letras sin
+    tilde, números, - y _: es lo que abren la galería, Windows y las versiones
+    anteriores."""
+    name = name.strip()
+    if _POSE_RE.fullmatch(name) and name.lower() not in _WIN_RESERVED:
+        return name
+    from .folderimport import _plain, pose_of
+    known = pose_of(name)
+    if known:
+        return known
+    s = re.sub(r"[^a-z0-9_]+", "_", _plain(name)).strip("_")[:32].strip("_")
+    if not s:                               # ダンス, 跳舞…
+        s = f"pose_{zlib.crc32(name.encode('utf-8', 'replace')):08x}"
+    return s + "_" if s in _WIN_RESERVED else s
+
+
+def pose_to_save(library, anim_id, typed):
+    """La pose que se escribió en un editor, lista para guardarla. Si la mascota
+    ya tiene una con ese nombre, es esa."""
+    typed = typed.strip() or "default"
+    mine = library.animations.get(anim_id, {}).get("poses") or ()
+    return typed if typed in mine else safe_pose(typed)
+
+
+def safe_names(poses):
+    """{pose: nombre limpio}, sin que dos poses acaben en la misma carpeta."""
+    out = {p: p for p in poses if safe_pose(p) == p}
+    for p in poses:
+        if p not in out:
+            s = base = safe_pose(p)
+            n = 2
+            while s in out.values():
+                s = f"{base[:28]}_{n}"
+                n += 1
+            out[p] = s
+    return out
 
 
 # ----------------------------------------------------------------------
@@ -66,16 +111,19 @@ def export_pack(library, anim_id, dest_path):
         dest_path = dest_path.with_suffix(".alpack")
 
     poses_found = _discover_poses(frames_dir)
+    names = safe_names(poses_found)
     meta = {
         "format": MAGIC,
         "version": 1,
         "name": anim.get("name", "Mascota"),
         "author": anim.get("author", ""),
         "fps": anim.get("fps", 12),
-        "poses": list(poses_found.keys()),
+        "poses": [names[p] for p in poses_found],
         "type": anim.get("mode", "gif"),
         **{k: anim[k] for k in MOTION if anim.get(k)},
     }
+    if "loop_from" in meta:
+        meta["loop_from"] = {names.get(k, k): v for k, v in meta["loop_from"].items()}
     if anim.get("mode") == "counter":
         meta["counter"] = anim.get("counter", "auto")
         meta["show_key"] = bool(anim.get("show_key", True))
@@ -92,7 +140,7 @@ def export_pack(library, anim_id, dest_path):
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
         for pose, files in poses_found.items():
             for f in files:
-                z.write(f, f"poses/{pose}/{f.name}")
+                z.write(f, f"poses/{names[pose]}/{f.name}")
         for sub in ("keys", "keylit"):          # un dibujo por tecla (+ la tecla encendida sola)
             for f in sorted((frames_dir / sub).glob("*.png")):
                 z.write(f, f"{sub}/{f.name}")
@@ -138,15 +186,19 @@ def import_pack(library, pack_path):
             raise RuntimeError(tr("Ese archivo no es un pack de AnimaLinux válido."))
         poses = meta.get("poses", ["default"])
         if not isinstance(poses, list) or len(poses) > 64 or not all(
-                isinstance(x, str) and _POSE_RE.fullmatch(x) and x.lower() not in _WIN_RESERVED
-                for x in poses):
+                isinstance(x, str) and _ODD_POSE_RE.fullmatch(x) and x.strip(". ")
+                and x.strip().lower() not in _WIN_RESERVED for x in poses):
             raise RuntimeError(tr("Pack inseguro: contiene rutas no permitidas."))
+        names = safe_names(poses)
+        poses = [names[p] for p in poses]
+        if isinstance(meta.get("loop_from"), dict):
+            meta["loop_from"] = {names.get(k, k): v for k, v in meta["loop_from"].items()}
 
         anim_id = library.new_id()
         frames_dir = library.frames_dir(anim_id)
         frames_dir.mkdir(parents=True, exist_ok=True)
         try:
-            _extract_poses(z, poses, frames_dir)
+            _extract_poses(z, names, frames_dir)
             key_images = _extract_keys(z, frames_dir)
             _extract_keys(z, frames_dir, "keylit")
         except BaseException as e:
@@ -212,16 +264,16 @@ def _clean_motion(meta):
     return out
 
 
-def _extract_poses(z, poses, frames_dir):
-    for pose in poses:
+def _extract_poses(z, names, frames_dir):
+    for pose, folder in names.items():
         members = [n for n in z.namelist()
                    if n.startswith(f"poses/{pose}/") and n.endswith(".png")]
         if not members:
             continue
-        if pose == "default":
+        if folder == "default":
             target = frames_dir            # 'default' va en la capa plana
         else:
-            target = frames_dir / pose
+            target = frames_dir / folder
             target.mkdir(parents=True, exist_ok=True)
         for i, name in enumerate(sorted(members)):
             data = z.read(name)

@@ -1,4 +1,5 @@
 """Tests para animalinux/pack.py: export/import de .alpack y protección zip-slip."""
+import io
 import json
 import zipfile
 
@@ -156,7 +157,6 @@ class TestValidateZipSecurity:
 
 def _evil_pack(path, meta_extra=None, members=None):
     """Pack con mascot.json válido + las alteraciones que se quieran probar."""
-    import io
     png = io.BytesIO()
     Image.new("RGBA", (8, 8), (1, 2, 3, 255)).save(png, "PNG")
     meta = {"format": pack.MAGIC, "version": 1, "name": "x", "poses": ["default"]}
@@ -216,3 +216,49 @@ class TestPackHardening:
     def test_fps_is_clamped(self, library, tmp_path):
         aid = pack.import_pack(library, _evil_pack(tmp_path / "e.alpack", {"fps": 100000}))
         assert library.animations[aid]["fps"] == 60
+
+
+class TestPoseNames:
+    """El nombre de un movimiento lo escribe quien dibuja: «mi baile», «enojón», «ダンス»."""
+
+    @pytest.mark.parametrize("typed, saved", [
+        ("walk", "walk"), ("Mi-Baile_2", "Mi-Baile_2"), ("mi baile", "mi_baile"), ("enojón", "enojon"),
+        (" ¡Qué risa! ", "que_risa"), ("a/b", "a_b"), ("..\\x", "x"), ("Lanzar un beso", "kiss"), ("con", "con_"),
+        ("x" * 80, "x" * 32)])
+    def test_what_is_typed_becomes_a_shareable_name(self, typed, saved):
+        assert pack.safe_pose(typed) == saved
+
+    @pytest.mark.parametrize("typed", ["ダンスする", "跳舞吧", "🎉", "..", "???"])
+    def test_any_alphabet_gets_a_name(self, typed):
+        name = pack.safe_pose(typed)
+        assert pack._POSE_RE.fullmatch(name) and name == pack.safe_pose(typed) == pack.safe_pose(name)
+
+    def test_editing_an_old_movement_keeps_its_name(self, library):
+        aid = _make_anim(library)
+        library.update(aid, poses=["default", "mi baile"])
+        assert pack.pose_to_save(library, aid, "mi baile") == "mi baile"
+        assert pack.pose_to_save(library, aid, "mi salto") == "mi_salto"
+        assert pack.pose_to_save(library, None, "  ") == "default"
+
+    def test_export_and_import_with_odd_names(self, library, tmp_path):
+        odd = ("default", "mi baile", "mí baile", "mi_baile", "enojón", "ダンスする")
+        aid = _make_anim(library, poses=odd)
+        library.update(aid, poses=list(odd), loop_from={"enojón": 2, "mi_baile": 1})
+        p = pack.export_pack(library, aid, tmp_path / "raro.alpack")
+        with zipfile.ZipFile(p) as z:
+            poses = json.loads(z.read("mascot.json"))["poses"]
+        assert len(set(poses)) == len(odd) and all(pack._POSE_RE.fullmatch(x) for x in poses)
+        new = pack.import_pack(library, p)
+        a = library.animations[new]
+        assert a["poses"] == poses and a["loop_from"] == {"enojon": 2, "mi_baile": 1}
+        folders = {d.name for d in library.frames_dir(new).iterdir() if d.is_dir()}
+        assert folders == set(poses) - {"default"}
+
+    def test_opens_packs_made_before_the_fix(self, library, tmp_path):
+        png = io.BytesIO()
+        Image.new("RGBA", (8, 8)).save(png, "PNG")
+        p = _evil_pack(tmp_path / "viejo.alpack", {"poses": ["default", "prueba_pí", "mi baile"]},
+                       {f"poses/{x}/frame_0000.png": png.getvalue() for x in ("default", "prueba_pí", "mi baile")})
+        a = pack.import_pack(library, p)
+        assert library.animations[a]["poses"] == ["default", "prueba_pi", "mi_baile"]
+        assert (library.frames_dir(a) / "mi_baile" / "frame_0000.png").exists()

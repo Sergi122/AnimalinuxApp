@@ -29,6 +29,7 @@ from . import color_tools as ct
 from .editor_utils import save_frames
 from ..i18n import tr, N_
 from ..mainloop import when_free
+from ..pack import pose_to_save
 from .icons import icon_image
 from .menubar import build_menubar
 from .teardown import release_signals
@@ -1179,6 +1180,8 @@ class PixelEditor(Gtk.Window):
         from .keydraw import save_if_key
         if save_if_key(self, pose, self.canvas.to_pil(0)):
             return
+        pose = pose_to_save(self.app.library, self.anim_id, pose)
+        self.pose_entry.set_text(pose)
         fps = int(self.fps_spin.get_value())
         cw, ch = self.canvas.cw, self.canvas.ch
 

@@ -77,6 +77,7 @@ def _load_pose_frames(folder):
 
 def scan_folder(folder):
     """Devuelve {pose: [frames]} a partir de la estructura de carpetas."""
+    from .pack import safe_pose
     folder = Path(folder)
     poses = {}
     subdirs = [d for d in folder.iterdir() if d.is_dir()]
@@ -86,7 +87,7 @@ def scan_folder(folder):
                 continue
             frames = _load_pose_frames(d)
             if frames:
-                poses[pose_of(d.name) or d.name] = frames
+                poses[pose_of(d.name) or safe_pose(d.name)] = frames
     else:
         # sin subcarpetas: todas las imágenes sueltas = pose 'default'
         frames = _load_pose_frames(folder)
