@@ -32,7 +32,7 @@ makedepends=(
     'python-setuptools'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('8f5f6a18d98411b62577bfcae60d94fd3ffc8220ac82f281e8c399f1784219c9')
+sha256sums=('4e2f87b71bfed27838ef5fc8937099ac1cc0385dcba138121f78c70e0c922564')
 
 build() {
     cd "$_gitname-$pkgver"
