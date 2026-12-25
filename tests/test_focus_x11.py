@@ -8,6 +8,7 @@ import sys
 import time
 
 import pytest
+from xvfb import start_xvfb
 
 PETS = """
 import gi, sys
@@ -39,14 +40,10 @@ def desk(request):
     if not shutil.which("Xvfb") or not shutil.which(wm):
         pytest.skip(f"hacen falta Xvfb y {wm}")
     pytest.importorskip("Xlib")
-    r, w = os.pipe()
     env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "LD_PRELOAD")}
     quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    x = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1000x800x24"], pass_fds=[w], **quiet)
-    os.close(w)
-    env.update(DISPLAY=":" + os.read(r, 16).decode().strip(), GDK_BACKEND="x11", GSK_RENDERER="cairo",
-               PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
-    os.close(r)
+    x, screen = start_xvfb()
+    env.update(DISPLAY=screen, GDK_BACKEND="x11", GSK_RENDERER="cairo", PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
     m = subprocess.Popen(["dbus-run-session", "--", wm] if shutil.which("dbus-run-session") else [wm], env=env, **quiet)
     from Xlib import display
     d = display.Display(env["DISPLAY"])

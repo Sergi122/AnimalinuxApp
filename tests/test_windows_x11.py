@@ -9,6 +9,7 @@ import pytest
 
 from animalinux.backends import linux as be
 from animalinux.backends.linux import workarea, x11win
+from xvfb import start_xvfb
 
 
 @pytest.fixture()
@@ -16,15 +17,10 @@ def xserver(monkeypatch):
     if not shutil.which("Xvfb"):
         pytest.skip("hace falta Xvfb")
     pytest.importorskip("Xlib")
-    r, w = os.pipe()
-    p = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1000x800x24"],
-                         pass_fds=[w], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    os.close(w)
-    num = os.read(r, 16).decode().strip()
-    os.close(r)
-    monkeypatch.setenv("DISPLAY", f":{num}")
+    p, screen = start_xvfb()
+    monkeypatch.setenv("DISPLAY", screen)
     monkeypatch.setattr(x11win, "_desk", None)
-    yield f":{num}"
+    yield screen
     x11win._desk = None
     p.terminate()
     p.wait(5)
