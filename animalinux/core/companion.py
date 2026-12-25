@@ -16,9 +16,10 @@ en overlay/companion.py; aquí se decide cuándo y a quién darlas.
   - Pomodoro con cartelito, recordatorios (agua / levantarse) y modo no
     molestar (manual o automático al compartir pantalla / grabar).
   - mascotas «Contador» (ver core/counter.py): cuentan tus teclas y clics y
-    pulsan con su dibujo. La escucha del teclado/mouse (core/inputfeel.py) es
-    un recurso que SOLO se enciende mientras haya una Contador que lo use; las
-    demás mascotas no reaccionan al teclado, solo a que las toques.
+    pulsan con su dibujo. La escucha del teclado/mouse (core/inputfeel.py) y
+    la del mando de juego (core/gamepad.py) son recursos que SOLO se encienden
+    mientras haya una Contador que los use; las demás mascotas no reaccionan
+    al teclado, solo a que las toques.
 """
 import random
 import time
@@ -29,6 +30,8 @@ from .. import paths, settings
 from ..backends import current as backend
 from ..i18n import N_, tr
 from . import counter as _counter
+from .gamepad import GamepadFeel
+from .gamepad import side as pad_side
 from .inputfeel import InputFeel
 from .sysmon import SystemMonitor
 
@@ -96,6 +99,7 @@ class Companion:
         self._remind_id = 0
         self.counts = _counter.DayCount(paths.DATA_DIR / "counter.json")
         self.feel = InputFeel(self._on_keys, self._on_click, self._on_move, self._on_release)
+        self.pad = GamepadFeel(self._on_pad, self._on_pad_release, self._on_stick)
         self._keymap = None
 
     # ── arranque / parada ─────────────────────────────────────────────────
@@ -107,6 +111,7 @@ class Companion:
 
     def stop(self):
         self.feel.stop()
+        self.pad.stop()
         self.counts.save()
         self.sys.stop()
         for sid in (self._play_id, self._remind_id):
@@ -160,6 +165,7 @@ class Companion:
         mood = self.mood_now()
         for w in self.pets(life=False):
             w.set_mood(mood)
+        self.manager.set_shell_mood(mood)
 
     def _on_sys_event(self, name):
         if name != "notification" or not cfg("react_notify") or self.dnd:
@@ -169,22 +175,27 @@ class Companion:
                 GLib.timeout_add(random.randint(0, 350),
                                  lambda w=w: (w.startle(), False)[1])
 
-    # ── mascotas Contador: el recurso «teclado y mouse» ───────────────────
+    # ── mascotas Contador: los recursos «teclado y mouse» y «mando» ───────
     def counter_pets(self):
         return [w for w in self.manager.mascots.values()
                 if w.mode == "counter" and not getattr(w, "_leaving", False)]
 
     def counter_needs(self):
-        """Qué piden las Contador del escritorio: subconjunto de {keys, clicks}."""
+        """Qué piden las Contador del escritorio: subconjunto de {keys, clicks, move, pad}."""
         need = set()
         for w in self.counter_pets():
             need |= _counter.resources(w.anim)
         return need
 
     def apply_input(self):
-        """Prende la escucha del teclado/mouse SOLO si alguna mascota Contador
+        """Prende la escucha del teclado/mouse/mando SOLO si alguna mascota Contador
         del escritorio la usa (y no estás en «no molestar»); si no, la apaga."""
         need = self.counter_needs() if not self.dnd else set()
+        if "pad" in need:
+            self.pad.start()                    # ya encendido: no hace nada
+        elif self.pad.running:
+            self.pad.stop()
+        need.discard("pad")
         if need and self.feel.running and set(self.feel.want) != need:
             self.feel.stop()                    # cambió lo que se pide: solo eso
         if need and not self.feel.running:
@@ -200,7 +211,7 @@ class Companion:
         """Pone al día el cartelito con el conteo de hoy de cada Contador."""
         self.counts.add()                       # por si cambió el día
         for w in pets if pets is not None else self.counter_pets():
-            self._safe(w.counter_show, self.counts.keys, self.counts.clicks)
+            self._safe(w.counter_show, self.counts.keys, self.counts.clicks, self.counts.pad)
 
     def _label(self, code):
         if code is None:
@@ -245,6 +256,27 @@ class Companion:
             if "move" in _counter.resources(w.anim):
                 self._safe(w.counter_move, dx, dy)
 
+    def _pad_pets(self):
+        return [w for w in self.counter_pets() if "pad" in _counter.resources(w.anim)]
+
+    def _on_pad(self, button):
+        if self.dnd:
+            return
+        self.counts.add(pad=1)
+        for w in self._pad_pets():
+            self._safe(w.counter_pad, button, pad_side(button))
+        self.refresh_counters()
+
+    def _on_pad_release(self, button):
+        for w in self.counter_pets():
+            self._safe(w.counter_pad_release, button)
+
+    def _on_stick(self, side, x, y):
+        if self.dnd:
+            return
+        for w in self._pad_pets():
+            self._safe(w.counter_stick, side, x, y)
+
     @staticmethod
     def _safe(fn, *a):
         try:
@@ -284,6 +316,7 @@ class Companion:
         if self._game is not None:
             self._game.end()
             self._game = None
+            self.manager.give_back("game")
         self._match = match
         from ..backends import current as be
         if be.NAME == "linux":
@@ -291,19 +324,14 @@ class Companion:
             if kwin.active():
                 kwin.bridge().want_cursor("sport", 16)
 
-    def match_over(self, match):
+    def match_over(self, _match):
+        """El resultado ya lo dice la tarjeta final del partido: aquí solo se vuelve a la vida normal."""
         self._match = None
         from ..backends import current as be
         if be.NAME == "linux":
             from ..backends.linux import kwin
             if kwin.active():
                 kwin.bridge().want_cursor("sport", 0)
-        if match.result in ("win", "lose", "draw"):
-            key = {"win": "win", "lose": "lose", "draw": "draw"}[match.result]
-            self.notify("sport", {"win": tr("¡Ganaste el partido! {a} – {b}"),
-                                  "lose": tr("Las mascotas ganaron {b} – {a}"),
-                                  "draw": tr("Empate {a} – {b}")}[key].format(
-                a=match.score["you"], b=match.score["pets"]))
 
     # ── el ritmo del director ─────────────────────────────────────────────
     def _play_tick(self):
@@ -317,7 +345,7 @@ class Companion:
             self._toys_tick(pets, now)
             if cfg("cursor_play"):
                 self._cursor_tick(pets, now)
-            if cfg("pet_games"):
+            if self._game is not None or cfg("pet_games"):
                 self._games_tick(pets, now)
             self._sleep_together(pets)
         except Exception:  # noqa: BLE001
@@ -414,7 +442,8 @@ class Companion:
         if g is not None:
             if not g.tick(now):
                 self._game = None
-                self._next_game = now + random.uniform(90, 240)
+                self._next_game = now + random.uniform(80, 200)
+                GLib.idle_add(lambda: (self._game is None and self.manager.give_back("game"), False)[1])
             return
         if now < self._next_game or self.mood_now() in ("night", "tired"):
             return
@@ -422,31 +451,41 @@ class Companion:
             return
         awake = [w for w in pets if w.is_awake() and not w.is_busy()
                  and w._state in ("idle", "walk", "rest")]
-        if len(awake) < 2:
+        pair = self._pick_pair(awake)
+        game = pair and (random.random() < 0.5 and self._make_game("hide", *pair) or Tag(*pair))
+        if not game:
             self._next_game = now + 30
             return
-        random.shuffle(awake)
-        a, b = awake[0], awake[1]
-        if a._mon_x != b._mon_x:
-            self._next_game = now + 30
-            return
-        game = None
-        if random.random() < 0.45:
-            game = HideAndSeek.make(a, b)
-        if game is None:
-            game = Tag(a, b)
         self._game = game
         self._game.start(now)
 
+    @staticmethod
+    def _pick_pair(pets):
+        """Dos del mismo monitor, mejor si están en el suelo."""
+        floor = [w for w in pets if w._y >= w._floor_y - 2]
+        pets = floor if len(floor) >= 2 else pets
+        pairs = [(a, b) for a in pets for b in pets if a is not b and a._mon_x == b._mon_x]
+        return random.choice(pairs) if pairs else None
+
+    @staticmethod
+    def _make_game(kind, a, b):
+        return HideAndSeek.make(a, b) if kind == "hide" else Tag(a, b)
+
     def start_game(self, kind):
         """Desde el panel: «¡a jugar!»."""
+        self.manager.borrow("game")             # modo GNOME: a ventanas mientras juegan
+        ok = self._start_game(kind)
+        if self._game is None:
+            self.manager.give_back("game")
+        return ok
+
+    def _start_game(self, kind):
         pets = [w for w in self.pets() if w.is_awake() and not w.is_busy()]
         if len(pets) < 2:
             return False
-        random.shuffle(pets)
-        a, b = pets[0], pets[1]
-        game = HideAndSeek.make(a, b) if kind == "hide" else Tag(a, b)
-        if game is None:
+        pair = self._pick_pair(pets)
+        game = pair and self._make_game(kind, *pair)
+        if not game:
             return False
         if self._game is not None:
             self._game.end()
@@ -455,6 +494,7 @@ class Companion:
         return True
 
     def _sleep_together(self, pets):
+        """De noche se duermen al lado de la que tengan más cerca."""
         if self.mood_now() != "night":
             return
         sleepers = [w for w in pets if w._state == "sleep"]
@@ -463,9 +503,10 @@ class Companion:
         for w in pets:
             if (w.is_awake() and not w.is_busy() and w._state in ("idle", "rest")
                     and random.random() < 0.02):
-                s = min(sleepers, key=lambda o: abs(o.center_x() - w.center_x()))
-                if s._mon_x != w._mon_x:
+                near = [o for o in sleepers if o._mon_x == w._mon_x]
+                if not near:
                     continue
+                s = min(near, key=lambda o: abs(o.center_x() - w.center_x()))
                 side = -1 if w.center_x() < s.center_x() else 1
                 w.sleep_near(s._x + side * s._cat_w * 0.75)
 

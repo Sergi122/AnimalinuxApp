@@ -1,6 +1,7 @@
 """
 Configuración persistente del usuario — settings.json en el directorio de configuración
 """
+import copy
 import json
 import os
 import threading
@@ -22,12 +23,24 @@ _DEFAULTS = {
 }
 
 
+_cache = (None, {})          # (firma del archivo, contenido)
+
+
 def _load() -> dict:
+    """El contenido de settings.json. Se consulta muchas veces por segundo:
+    solo se vuelve a leer si el archivo cambió. No modificar lo que devuelve."""
+    global _cache
     try:
-        d = json.loads(_PATH.read_text(encoding="utf-8"))
+        st = os.stat(_PATH)
+        sign = (str(_PATH), st.st_ino, st.st_mtime_ns, st.st_size)
+        if _cache[0] == sign:
+            return _cache[1]
+        d = json.loads(paths.read_text(_PATH))
     except Exception:
         return {}
-    return d if isinstance(d, dict) else {}
+    d = d if isinstance(d, dict) else {}
+    _cache = (sign, d)
+    return d
 
 
 def _save(data: dict):
@@ -35,16 +48,16 @@ def _save(data: dict):
     _PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = _PATH.with_name(f"{_PATH.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_PATH)
+    paths.swap_in(tmp, _PATH)
 
 
 def get(key: str, default=None):
-    d = _load()
-    return d.get(key, _DEFAULTS.get(key, default))
+    v = _load().get(key, _DEFAULTS.get(key, default))
+    return copy.deepcopy(v) if isinstance(v, (dict, list)) else v
 
 
 def set_val(key: str, value):
     with _LOCK:                       # leer-cambiar-guardar sin pisar a otro hilo
-        d = _load()
+        d = dict(_load())
         d[key] = value
         _save(d)

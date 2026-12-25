@@ -25,6 +25,21 @@ lienzo y en su sitio de descanso,
 
 y en la app marca las 4 esquinas de su teclado (anim["rig"]).
 
+Con un mando de juego (core/gamepad.py) también: cada botón cuenta y, si el
+autor dibujó estas capas, la mascota suelta el teclado y toma el mando
+mientras juegas:
+
+  gamepad     (capa) el mando, sin las manos
+  stick       (capa, opcional) cuadro 1 la palanca izquierda, cuadro 2 la
+              derecha, en su sitio: la app las mueve con las tuyas
+  pad_left    (capa) la mano que aprieta lo de la izquierda del mando: cuadro 1
+              en reposo, cuadro 2 apretando;  pad_right, la otra
+
+y en el rig «pad_buttons» (la caja de cada botón, para encenderlo) y
+«pad_range» (cuántos píxeles se mueve una palanca). Sin esas capas, los
+botones pulsan sus teclas: la cruceta hace de WASD, etc. Los modelos «gamepad»
+de BongoCat traen un dibujo por botón en keys/ (South.png, DpadUp.png…).
+
 La forma más natural (como BongoCat): una carpeta «keys/» con UN DIBUJO POR
 TECLA — la pata pulsando esa tecla, en el mismo lienzo, con la tecla ya
 pintada — con los mismos nombres de archivo que BongoCat (KeyA.png,
@@ -45,13 +60,15 @@ import json
 import re
 from pathlib import Path
 
+from .. import paths
 from ..i18n import N_, tr
 
+PAD_LAYERS = ("gamepad", "stick", "pad_left", "pad_right")
 POSES = ("key", "key_left", "key_right", "click", "paw", "paw_left", "mouse",
-         "pen", "mousepad", "tablet", "keyboard", "paw_tablet", "paw_idle_left")
+         "pen", "mousepad", "tablet", "keyboard", "paw_tablet", "paw_idle_left") + PAD_LAYERS
 KEY_POSES = ("key", "key_left", "key_right", "paw", "paw_left")
 LAYERS = ("paw", "paw_left", "mouse", "pen", "mousepad", "tablet", "keyboard", "paw_tablet",
-          "paw_idle_left")
+          "paw_idle_left") + PAD_LAYERS
 
 # ── qué animación usa: teclado y mouse, o tableta de dibujo ──────────────────
 # «mouse»: capas «keyboard» (opcional; si no, el teclado va en «default»),
@@ -108,11 +125,14 @@ COUNT_LABELS = {
 
 
 def resources(anim):
-    """Qué usa una mascota Contador: subconjunto de {"keys", "clicks"}.
+    """Qué usa una mascota Contador: subconjunto de {"keys", "clicks", "move", "pad"}.
     Con «auto» (por defecto) lo deciden las poses que dibujó: key* → teclado,
-    click → mouse. Si no tiene ninguna, cuenta las dos cosas igual."""
+    click → mouse. Si no tiene ninguna, cuenta las dos cosas igual. «pad» (el
+    mando de juego) va siempre, salvo que lo apagues o solo cuente clics."""
     want = anim.get("counter", "auto")
     poses = set(anim.get("poses", ())) - set(anim.get("disabled_poses", ()))
+    if only_pad(anim):
+        return {"pad"}                  # un modelo de mando de BongoCat: no tiene teclas
     if want == "keys":
         out = {"keys"}
     elif want == "clicks":
@@ -128,6 +148,8 @@ def resources(anim):
         out = out or {"keys", "clicks"}
     if ("mouse" in poses or "pen" in poses) and "clicks" in out:
         out.add("move")                 # la mano sigue a tu mouse
+    if anim.get("gamepad", True) and out != {"clicks"}:
+        out.add("pad")
     return out
 
 
@@ -155,12 +177,14 @@ def fmt(n):
     return f"{int(n):,}".replace(",", " ")
 
 
-def sign_text(res, keys, clicks):
+def sign_text(res, keys, clicks, pad=0):
     parts = []
     if "keys" in res:
         parts.append("⌨ " + fmt(keys))
     if "clicks" in res:
         parts.append("🖱 " + fmt(clicks))
+    if "pad" in res and (pad or not parts):     # solo el día que juegas
+        parts.append("🎮 " + fmt(pad))
     return "  ·  ".join(parts)
 
 
@@ -268,7 +292,7 @@ class DayCount:
         self.path = path
         self._today = today or (lambda: _dt.date.today().isoformat())
         self.date = self._today()
-        self.keys = self.clicks = 0
+        self.keys = self.clicks = self.pad = 0
         self.history = {}
         self.dirty = False
         self._load()
@@ -284,13 +308,23 @@ class DayCount:
             return
         h = d.get("history")
         self.history = {k: v for k, v in (h.items() if isinstance(h, dict) else ())
-                        if isinstance(v, list) and len(v) == 2}
+                        if isinstance(v, list) and len(v) in (2, 3)}
+        now = []
+        for k in ("keys", "clicks", "pad"):
+            try:
+                now.append(max(0, int(d.get(k, 0))))
+            except (TypeError, ValueError, OverflowError):
+                now.append(0)
         if d.get("date") == self.date:
-            self.keys = max(0, int(d.get("keys", 0)))
-            self.clicks = max(0, int(d.get("clicks", 0)))
+            self.keys, self.clicks, self.pad = now
         elif d.get("date"):
-            self.history[d["date"]] = [int(d.get("keys", 0)), int(d.get("clicks", 0))]
+            self.history[str(d["date"])] = self._day(*now)
             self._trim()
+
+    @staticmethod
+    def _day(keys, clicks, pad):
+        """Un día del historial: [teclas, clics] y, si jugaste, los botones."""
+        return [keys, clicks, pad] if pad else [keys, clicks]
 
     def _trim(self):
         for k in sorted(self.history)[:-HISTORY_DAYS]:
@@ -300,18 +334,19 @@ class DayCount:
         """¿Cambió el día? El de ayer pasa al historial y hoy empieza en 0."""
         today = self._today()
         if today != self.date:
-            if self.keys or self.clicks:
-                self.history[self.date] = [self.keys, self.clicks]
+            if self.keys or self.clicks or self.pad:
+                self.history[self.date] = self._day(self.keys, self.clicks, self.pad)
                 self._trim()
             self.date = today
-            self.keys = self.clicks = 0
+            self.keys = self.clicks = self.pad = 0
             self.dirty = True
 
-    def add(self, keys=0, clicks=0):
+    def add(self, keys=0, clicks=0, pad=0):
         self._roll()
         self.keys += max(0, int(keys))
         self.clicks += max(0, int(clicks))
-        if keys or clicks:
+        self.pad += max(0, int(pad))
+        if keys or clicks or pad:
             self.dirty = True
 
     def save(self, force=False):
@@ -319,11 +354,13 @@ class DayCount:
             return
         data = {"date": self.date, "keys": self.keys, "clicks": self.clicks,
                 "history": self.history}
+        if self.pad:
+            data["pad"] = self.pad
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(json.dumps(data), encoding="utf-8")
-            tmp.replace(self.path)
+            paths.swap_in(tmp, self.path)
             self.dirty = False
         except OSError:
             pass
@@ -481,6 +518,48 @@ def key_image(code, names):
     return None
 
 
+# ── el mando de juego ─────────────────────────────────────────────────────────
+# cómo llama BongoCat al dibujo de cada botón (los nombres de «gilrs»)
+PAD_NAMES = {"a": "South", "b": "East", "x": "West", "y": "North",
+             "lb": "LeftTrigger", "rb": "RightTrigger", "lt": "LeftTrigger2", "rt": "RightTrigger2",
+             "ls": "LeftThumb", "rs": "RightThumb", "select": "Select", "start": "Start",
+             "guide": "Mode", "up": "DpadUp", "down": "DpadDown", "left": "DpadLeft",
+             "right": "DpadRight"}
+# sin su dibujo, el de otro botón de la misma mano
+_PAD_NEAR = {"lb": "lt", "lt": "lb", "ls": "down", "select": "lb", "up": "left", "down": "right",
+             "left": "up", "right": "down", "rb": "rt", "rt": "rb", "rs": "a", "start": "rb",
+             "guide": "start", "a": "b", "b": "a", "x": "y", "y": "x"}
+# en una mascota con teclado (sin mando dibujado), qué tecla pulsa cada botón
+PAD_KEYS = {"up": 17, "left": 30, "down": 31, "right": 32, "lb": 16, "lt": 2, "ls": 42, "select": 15,
+            "a": 57, "b": 38, "x": 36, "y": 23, "rb": 24, "rt": 11, "rs": 54, "start": 28, "guide": 1}
+PAD_LABELS = {"a": "A", "b": "B", "x": "X", "y": "Y", "lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
+              "ls": "L3", "rs": "R3", "select": "⧉", "start": "☰", "guide": "◉",
+              "up": "↑", "down": "↓", "left": "←", "right": "→"}
+
+
+def pad_image(button, names):
+    """Nombre del dibujo de ese botón entre los que hay (sin mirar mayúsculas:
+    unos escriben DpadUp y otros DPadUp), el de uno vecino, o None."""
+    low = {n.lower(): n for n in names}
+    for _ in range(3):
+        if button is None:
+            return None
+        hit = low.get(PAD_NAMES.get(button, "").lower())
+        if hit:
+            return hit
+        button = _PAD_NEAR.get(button)
+    return None
+
+
+def only_pad(anim):
+    """¿Sus dibujos son todos de botones de mando? (modelo «gamepad» de BongoCat)."""
+    names = anim.get("key_images")
+    if not names:
+        return False
+    known = {n.lower() for n in PAD_NAMES.values()}
+    return all(str(n).lower() in known for n in names)
+
+
 # ── dibujos por tecla que crea el usuario (editor o carpeta) ──────────────────
 _KEY_STEM = re.compile(r"[A-Za-z][A-Za-z0-9]{0,23}")
 
@@ -496,10 +575,15 @@ def key_target(pose):
     name = name.strip()
     if sub not in (KEYS_DIR, KEYLIT_DIR) or not re.fullmatch(r"[A-Za-z0-9]{1,24}", name):
         return None
-    known = {n.lower(): n for n in _NAME_CODE}
+    known = {n.lower(): n for n in (*_NAME_CODE, *PAD_NAMES.values())}
     low = name.lower()
     name = known.get(low) or known.get("key" + low) or known.get("num" + low) or name
     return (sub, name) if _KEY_STEM.fullmatch(name) else None
+
+
+def key_names(frames_dir):
+    """Las teclas que tienen su propio dibujo («KeyQ», «Space»…)."""
+    return sorted(f.stem for f in (Path(frames_dir) / KEYS_DIR).glob("*.png"))
 
 
 def import_key_folder(frames_dir, folder, size=None, loose=True):

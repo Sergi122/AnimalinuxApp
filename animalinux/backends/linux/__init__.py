@@ -9,6 +9,7 @@ from pathlib import Path
 NAME = "linux"
 APP_NAME = "AnimaLinux"   # nombre visible del producto en este sistema
 LOGO = "logo.png"         # archivo de ui/assets
+FONT = "Sans"             # letra de lo que se dibuja a mano (globos, carteles, tutoriales)
 SUBPROCESS_KW = {}                       # sin flags especiales
 PIP_EXTRA = ("--break-system-packages",)  # pip --user en distros con PEP 668
 
@@ -96,7 +97,33 @@ def _ensure_layer_shell_preload():
     os.execv(sys.executable, [sys.executable, "-m", "animalinux"] + sys.argv[1:])
 
 
+# Pantallas virtuales o básicas: GTK dibujaría con OpenGL emulado por la CPU.
+_VIRTUAL_DRM = {"vmwgfx", "vboxvideo", "virtio-pci", "virtio_gpu", "qxl", "bochs-drm", "cirrus",
+                "simple-framebuffer", "simpledrm", "efi-framebuffer", "hyperv_drm", "vkms",
+                "udl", "ast", "mgag200"}
+
+
+def _has_gpu(drm="/sys/class/drm", nvidia="/proc/driver/nvidia"):
+    """¿Hay una tarjeta gráfica de verdad? (sin arrancar OpenGL para averiguarlo)"""
+    if os.path.isdir(nvidia):
+        return True
+    try:
+        cards = [c for c in os.listdir(drm) if c.startswith("card") and "-" not in c]
+    except OSError:
+        return False
+    for c in cards:
+        link = os.path.join(drm, c, "device", "driver")
+        if os.path.exists(link) and os.path.basename(os.path.realpath(link)) not in _VIRTUAL_DRM:
+            return True
+    return False
+
+
 def prepare_process():
+    # Sin tarjeta gráfica (máquinas virtuales, equipos muy básicos) el dibujo
+    # directo por CPU gasta la mitad y ocupa menos de la mitad de memoria que
+    # el OpenGL emulado. Se puede cambiar con GSK_RENDERER.
+    if not _has_gpu():
+        os.environ.setdefault("GSK_RENDERER", "cairo")
     _ensure_x11_backend_for_non_wlroots_wayland()
     _ensure_layer_shell_preload()
 
@@ -163,35 +190,50 @@ def _platforms_hyprctl():
         return None
 
 
-def _platforms_wnck():
-    """libwnck (EWMH): GNOME/Cinnamon/MATE/Xfce. Las mascotas quedan fuera
-    solas (llevan SKIP_TASKBAR). libwnck NO es thread-safe: solo hilo principal."""
+def _platforms_sway():
+    """Sway: las ventanas a la vista, por su propio IPC (sin lanzar swaymsg)."""
     global _LAST_RECTS
-    try:
-        import gi
-        gi.require_version("Wnck", "3.0")
-        from gi.repository import Wnck
-        screen = Wnck.Screen.get_default()
-        screen.force_update()
-        ws = screen.get_active_workspace()
-        plats, rects = [], []
-        for w in screen.get_windows():
-            if w.is_minimized() or w.is_skip_tasklist():
-                continue
-            if ws is not None and not w.is_visible_on_workspace(ws):
-                continue
-            if w.get_window_type() not in (
-                    Wnck.WindowType.NORMAL, Wnck.WindowType.DIALOG):
-                continue
-            x, y, width, height = w.get_geometry()
-            if width < 80 or height < 40:
-                continue
-            plats.append((x, x + width, y))
-            rects.append((x, y, x + width, y + height))
-        _LAST_RECTS = rects
-        return plats
-    except Exception:  # noqa: BLE001
+    sock = os.environ.get("SWAYSOCK")
+    if not sock:
         return None
+    from . import workarea
+    try:
+        tree = workarea._i3_query(sock, workarea._GET_TREE)
+    except (OSError, ValueError):
+        return None
+    rects, todo = [], [tree] if tree else []
+    while todo:
+        n = todo.pop()
+        todo += (n.get("nodes") or []) + (n.get("floating_nodes") or [])
+        r = n.get("rect")
+        if not (r and n.get("pid") and n.get("visible")):
+            continue
+        title = (n.get("deco_rect") or {}).get("height", 0)     # va aparte del rect
+        if r["width"] >= 80 and r["height"] >= 40:
+            rects.append((r["x"], r["y"] - title, r["x"] + r["width"], r["y"] + r["height"]))
+    _LAST_RECTS = rects
+    return [(x0, x1, y0) for (x0, y0, x1, _y1) in rects]
+
+
+def _x11_scale():
+    """Aumento de la pantalla: X11 cuenta en píxeles reales y GTK, en los suyos."""
+    try:
+        from gi.repository import Gdk
+        return Gdk.Display.get_default().get_monitors()[0].get_scale_factor()
+    except Exception:  # noqa: BLE001
+        return 1
+
+
+def _platforms_x11(scale):
+    """Cinnamon, MATE, Xfce… (y XWayland). Las mascotas quedan fuera solas:
+    llevan SKIP_TASKBAR."""
+    global _LAST_RECTS
+    from . import x11win
+    snap = x11win.snapshot(scale)
+    if snap is None:
+        return None
+    _LAST_RECTS = snap[0]
+    return [(x0, x1, y0) for (x0, y0, x1, _y1) in snap[0]]
 
 
 def warp_cursor(x, y):
@@ -233,8 +275,8 @@ def stop_bridges():
 
 
 def platforms_async(callback):
-    """hyprctl en un hilo (subproceso, no toca GDK); KDE Wayland: lo que
-    mandó el puente de KWin; si no, Wnck en el hilo principal."""
+    """En un hilo, sin tocar GDK: Sway, Hyprland o X11. KDE Wayland: lo que
+    mandó el puente de KWin."""
     from gi.repository import GLib
     from . import kwin
     if kwin.active():
@@ -247,43 +289,46 @@ def platforms_async(callback):
             GLib.idle_add(lambda: callback(plats) and False)
             return
 
+    scale = _x11_scale()
+
     def work():
-        plats = _platforms_hyprctl()
-        if plats is not None:
-            GLib.idle_add(lambda: callback(plats) and False)
-        else:
-            GLib.idle_add(lambda: callback(_platforms_wnck()) and False)
+        plats = _platforms_sway() if os.environ.get("SWAYSOCK") else None
+        if plats is None and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            plats = _platforms_hyprctl()
+        if plats is None:
+            plats = _platforms_x11(scale)
+        GLib.idle_add(lambda: callback(plats) and False)
 
     threading.Thread(target=work, daemon=True).start()
 
 
 # ── pantalla completa ───────────────────────────────────────────────────────
-class _Wnck2s:
-    """Sondeo liviano (sin subproceso) de si la ventana activa está a
-    pantalla completa, vía Wnck/EWMH."""
+class _X11Fullscreen:
+    """Cada 2 s, en un hilo, si la ventana activa está a pantalla completa."""
 
     def __init__(self, pause):
         from gi.repository import GLib
-        self._glib = GLib
-        self._pause = pause
-        self._active = False
-        self._id = GLib.timeout_add(2000, self._tick)
+        self._glib, self._pause = GLib, pause
+        self._active, self._busy = None, False
+        self._id = GLib.timeout_add_seconds(2, self._tick)
 
     def _tick(self):
-        try:
-            import gi
-            gi.require_version("Wnck", "3.0")
-            from gi.repository import Wnck
-            screen = Wnck.Screen.get_default()
-            screen.force_update()
-            active = screen.get_active_window()
-            fs = bool(active and active.is_fullscreen())
-        except Exception:  # noqa: BLE001
-            fs = False
-        if fs != self._active:
-            self._active = fs
-            self._pause(fs)
+        if not self._busy:
+            self._busy = True
+            threading.Thread(target=self._ask, args=(_x11_scale(),), daemon=True).start()
         return True
+
+    def _ask(self, scale):
+        from . import x11win
+        snap = x11win.snapshot(scale, windows=False)
+        self._glib.idle_add(self._told, snap[1] if snap else None)
+
+    def _told(self, rect):
+        self._busy = False
+        if self._id and rect != self._active:
+            self._active = rect
+            self._pause(rect or False)
+        return False
 
     def stop(self):
         if self._id:
@@ -310,7 +355,7 @@ def fullscreen_watch(pause, cfg):
             return mon
         return None
     if cfg is not False:
-        return _Wnck2s(pause)
+        return _X11Fullscreen(pause)
     return None
 
 
@@ -334,7 +379,7 @@ def start_tray(app=None):
         launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
         launcher.set_environ([f"{k}={v}" for k, v in env.items()])
         _tray_proc = launcher.spawnv(
-            ["python3", "-m", "animalinux.backends.linux.tray"])
+            [sys.executable or "python3", "-m", "animalinux.backends.linux.tray"])
     except GLib.Error:
         pass  # sin bandeja; se puede abrir con `animalinux --show`
 

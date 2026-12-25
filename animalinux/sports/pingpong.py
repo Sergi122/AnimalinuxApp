@@ -15,7 +15,7 @@ derecha.
 import math
 import random
 
-from ..i18n import N_, tr
+from ..i18n import tr
 from .racket import RacketMatch
 
 LEVELS = {
@@ -33,11 +33,13 @@ LEVELS = {
 class PingPong(RacketMatch):
     SPORT = "pingpong"
     BALL = "pingpong"
-    HOWTO = N_("Tu cursor es la paleta: devuélvela a su lado después del bote")
     SERVE_OWN_BOUNCE = True
     ALTERNATE = True
-    E = 0.9                  # mesa dura: rebota casi con el mismo ángulo
-    FRIC = 0.97
+    E = 0.9                  # mesa dura: rebota casi todo
+    MU = 0.22                # y resbala: apenas la frena
+    HOLLOW = 2 / 3
+    FLOOR_E = 0.75
+    WALL_E = 0.75
     MAX_BALL = 22.0
     SERVE_REF = 24.0
     LEVELS = LEVELS
@@ -81,7 +83,7 @@ class PingPong(RacketMatch):
         b = self.ball
         if p.team == "pets" and random.random() < self.lv["attack"]:
             # golpe de ataque: rápido y plano
-            sp = random.uniform(11, 16) * self.S * self.lv["power"]
+            sp = random.uniform(13, 18) * self.S * self.lv["power"]
             self._drive(tx, max(12.0, abs(tx - b.x) / sp))
             return
         if random.random() < 0.18:
@@ -103,11 +105,8 @@ class PingPong(RacketMatch):
         self.server_team = new
         return self.mode == "points" and max(y, p) >= 11 and abs(y - p) >= 2
 
-    def board_sub(self):
-        srv = tr("saque: tú") if self.server_team == "you" else tr("saque: mascotas")
-        if self.mode == "time":
-            return super().board_sub() + " · " + srv
-        return tr("juego a 11") + " · " + srv
+    def goal_line(self):
+        return tr("Gana quien llegue a {n}", n=11)
 
     # ── dibujo ────────────────────────────────────────────────────────────
     def draw_field(self, cr):

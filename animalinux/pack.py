@@ -29,6 +29,7 @@ import json
 import re
 import shutil
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from .i18n import tr
 
@@ -36,6 +37,9 @@ from .core import image_processor as importer
 
 POSE_NAMES = ["default", "walk", "idle", "greet", "jump"]
 MAGIC = "animalinux-pack"
+# cómo se mueve: cuadro donde empieza el bucle de cada pose, píxeles por ciclo de
+# caminar y si la animación ya trae todo el movimiento (la app no la deforma)
+MOTION = ("loop_from", "walk_px", "drawn")
 MAX_PACK_BYTES = 200 * 1024 * 1024   # 200 MB: tope de seguridad al importar
 # topes frente a "zip bombs" (un .alpack pequeño que se descomprime enorme)
 MAX_MEMBER_BYTES = 20 * 1024 * 1024  # un fotograma PNG
@@ -70,6 +74,7 @@ def export_pack(library, anim_id, dest_path):
         "fps": anim.get("fps", 12),
         "poses": list(poses_found.keys()),
         "type": anim.get("mode", "gif"),
+        **{k: anim[k] for k in MOTION if anim.get(k)},
     }
     if anim.get("mode") == "counter":
         meta["counter"] = anim.get("counter", "auto")
@@ -80,6 +85,8 @@ def export_pack(library, anim_id, dest_path):
             meta["device"] = anim["device"]
         if anim.get("key_sides"):
             meta["key_sides"] = anim["key_sides"]
+        if anim.get("gamepad") is False:
+            meta["gamepad"] = False
 
     with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mascot.json", json.dumps(meta, indent=2, ensure_ascii=False))
@@ -117,11 +124,15 @@ def import_pack(library, pack_path):
     if pack_path.stat().st_size > MAX_PACK_BYTES:
         raise RuntimeError(tr("El pack es demasiado grande (límite 200 MB)."))
 
-    with zipfile.ZipFile(pack_path) as z:
+    try:
+        z = zipfile.ZipFile(pack_path)
+    except zipfile.BadZipFile as e:
+        raise RuntimeError(tr("Ese archivo no es un pack de AnimaLinux válido.")) from e
+    with z:
         _validate_zip(z)
         try:
             meta = json.loads(z.read("mascot.json"))
-        except ValueError as e:                 # JSON roto o texto no UTF-8
+        except (ValueError, KeyError, zipfile.BadZipFile) as e:   # sin mascot.json, roto o no UTF-8
             raise RuntimeError(tr("Ese archivo no es un pack de AnimaLinux válido.")) from e
         if not isinstance(meta, dict) or meta.get("format") != MAGIC:
             raise RuntimeError(tr("Ese archivo no es un pack de AnimaLinux válido."))
@@ -138,14 +149,15 @@ def import_pack(library, pack_path):
             _extract_poses(z, poses, frames_dir)
             key_images = _extract_keys(z, frames_dir)
             _extract_keys(z, frames_dir, "keylit")
-        except BaseException:
+        except BaseException as e:
             # un pack dañado a mitad (descarga cortada…) no debe dejar una
             # carpeta huérfana en la biblioteca
             shutil.rmtree(frames_dir, ignore_errors=True)
+            if isinstance(e, (zipfile.BadZipFile, zlib.error, EOFError)):
+                raise RuntimeError(tr("Ese archivo no es un pack de AnimaLinux válido.")) from e
             raise
 
     try:
-        _finish_import(frames_dir)
         # medir tamaño del primer frame default
         first = sorted(frames_dir.glob("frame_*.png"))
         from PIL import Image
@@ -164,6 +176,8 @@ def import_pack(library, pack_path):
             extra["counter"] = meta["counter"]
         if isinstance(meta.get("show_key"), bool):
             extra["show_key"] = meta["show_key"]
+        if meta.get("gamepad") is False:
+            extra["gamepad"] = False
         if isinstance(meta.get("rig"), dict):
             extra["rig"] = _clean_rig(meta["rig"])
         if key_images:
@@ -174,10 +188,28 @@ def import_pack(library, pack_path):
         if isinstance(ks, dict):
             extra["key_sides"] = {str(k)[:24]: v for k, v in list(ks.items())[:320]
                                   if v in ("left", "right")}
+    extra.update(_clean_motion(meta))
     library.update(anim_id, fps=_clean_fps(meta.get("fps")),
                    author=_clean_text(meta.get("author"), ""),
                    poses=poses, mode=mode, **extra)
     return anim_id
+
+
+def _clean_motion(meta):
+    """Cómo se mueve, revisado: el archivo puede venir de cualquiera."""
+    out = {}
+    lf = meta.get("loop_from")
+    if isinstance(lf, dict):
+        lf = {str(k)[:24]: int(v) for k, v in list(lf.items())[:40]
+              if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1000}
+        if lf:
+            out["loop_from"] = lf
+    wp = meta.get("walk_px")
+    if isinstance(wp, (int, float)) and not isinstance(wp, bool) and 4 <= wp <= 2000:
+        out["walk_px"] = round(float(wp), 1)
+    if meta.get("drawn") is True:
+        out["drawn"] = True
+    return out
 
 
 def _extract_poses(z, poses, frames_dir):
@@ -218,13 +250,6 @@ def _extract_keys(z, frames_dir, sub="keys"):
         (d / f"{stem}.png").write_bytes(data)
         names.append(stem)
     return names
-
-
-def _finish_import(frames_dir):
-    # generar espejados de cada pose (para mirar a la izquierda en modo Vida)
-    importer.ensure_flipped(frames_dir)
-    for sub in [p for p in frames_dir.iterdir() if p.is_dir() and p.name not in ("keys", "keylit")]:
-        importer.ensure_flipped(sub)
 
 
 def _clean_text(v, default, limit=60):
@@ -309,8 +334,21 @@ def _clean_rig(rig):
                     pass
         if bb:
             out["buttons"] = bb
-    if pt(rig.get("mouse_range")):
-        out["mouse_range"] = pt(rig["mouse_range"])
+    for key in ("mouse_range", "pad_range"):
+        if pt(rig.get(key)):
+            out[key] = pt(rig[key])
+    pads = rig.get("pad_buttons")
+    if isinstance(pads, dict):
+        good = {}
+        for k in _counter.PAD_NAMES:
+            v = pads.get(k)
+            if isinstance(v, list) and len(v) == 4:
+                try:
+                    good[k] = [float(x) for x in v]
+                except (TypeError, ValueError):
+                    pass
+        if good:
+            out["pad_buttons"] = good
     if pt(rig.get("paw_tip")):
         out["paw_tip"] = pt(rig["paw_tip"])
     kb = rig.get("key_buttons")
@@ -342,5 +380,14 @@ def _clean_rig(rig):
             if isinstance(col, list) and len(col) >= 3 and all(
                     isinstance(v, int) and 0 <= v <= 255 for v in col[:3]):
                 a["color"] = col[:3]
+            shade = arm.get("shade")
+            if isinstance(shade, list) and len(shade) >= 3 and all(isinstance(v, int) and 0 <= v <= 255 for v in shade[:3]):
+                a["shade"] = shade[:3]
+            if arm.get("smooth") is True:
+                a["smooth"] = True
+            try:
+                a["line_width"] = max(0.0, min(12.0, float(arm.get("line_width", 1.5))))
+            except (TypeError, ValueError):
+                pass
             out[key] = a
     return out

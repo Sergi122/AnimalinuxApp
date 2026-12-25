@@ -1,5 +1,7 @@
 """Del estado del sistema al humor de las mascotas: música > batería baja >
 CPU al rojo > noche, y el aviso de batería baja sale UNA vez."""
+from types import SimpleNamespace
+
 from animalinux.core import companion as comp
 
 
@@ -20,6 +22,7 @@ def _companion(monkeypatch, pets):
     c.sys_state, c.dnd, c.dnd_manual, c._low_bat_said = {}, False, False, False
     c.pets = lambda life=True: pets
     c._update_dnd = lambda: None
+    c.manager = SimpleNamespace(set_shell_mood=lambda m: None)
     return c
 
 

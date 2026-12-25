@@ -49,7 +49,7 @@ def user_ext_dir() -> Path:
 
 def _version(meta: Path) -> int:
     try:
-        return int(json.loads(meta.read_text()).get("version", 0))
+        return int(json.loads(meta.read_text(encoding="utf-8")).get("version", 0))
     except (OSError, ValueError, TypeError):
         return 0
 
@@ -132,11 +132,14 @@ def disable():
     _shell_call("DisableExtension", GLib.Variant("(s)", (UUID,)))
 
 
-def write_sync(pets, hidden=False):
+def write_sync(pets, hidden=False, mood=None):
     """pets: [{"id", "scale", "fps", "rev"}]. Escritura atómica (la extensión la vigila)."""
     path = sync_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps({"pets": pets, "hidden": bool(hidden)}, ensure_ascii=False)
+    conf = {"pets": pets, "hidden": bool(hidden)}
+    if mood:
+        conf["mood"] = mood
+    data = json.dumps(conf, ensure_ascii=False)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(data)
+    tmp.write_text(data, encoding="utf-8")
     os.replace(tmp, path)

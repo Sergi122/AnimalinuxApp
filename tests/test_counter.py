@@ -28,13 +28,14 @@ from animalinux.overlay.live_animation import LiveAnimationMixin
 
 # ═════════════════════════════ recurso y poses ══════════════════════════════
 def test_resources_follow_the_drawn_poses_or_the_choice():
-    assert counter.resources({"poses": ["default", "key"]}) == {"keys"}
+    # (el mando va siempre, menos en las que solo cuentan clics: ver test_gamepad)
+    assert counter.resources({"poses": ["default", "key"]}) == {"keys", "pad"}
     assert counter.resources({"poses": ["default", "click"]}) == {"clicks"}
-    assert counter.resources({"poses": ["default", "key_left", "click"]}) == {"keys", "clicks"}
-    assert counter.resources({"poses": ["default"]}) == {"keys", "clicks"}
-    assert counter.resources({"poses": ["default", "click"], "counter": "keys"}) == {"keys"}
+    assert counter.resources({"poses": ["default", "key_left", "click"]}) == {"keys", "clicks", "pad"}
+    assert counter.resources({"poses": ["default"]}) == {"keys", "clicks", "pad"}
+    assert counter.resources({"poses": ["default", "click"], "counter": "keys"}) == {"keys", "pad"}
     assert counter.resources({"poses": ["default", "key", "click"],
-                              "disabled_poses": ["click"]}) == {"keys"}
+                              "disabled_poses": ["click"]}) == {"keys", "pad"}
 
 
 def test_missing_pose_warning():
@@ -191,8 +192,17 @@ class _DirPet:
     def counter_release(self, b):
         self.hits.append(("release", b))
 
-    def counter_show(self, k, c):
-        self.shown.append((k, c))
+    def counter_show(self, k, c, p=0):
+        self.shown.append((k, c, p))
+
+    def counter_pad(self, button, side):
+        self.hits.append(("pad", button, side))
+
+    def counter_pad_release(self, button):
+        self.hits.append(("unpad", button))
+
+    def counter_stick(self, side, x, y):
+        self.hits.append(("stick", side, x, y))
 
 
 def _director(monkeypatch, pets, tmp_path):
@@ -201,7 +211,7 @@ def _director(monkeypatch, pets, tmp_path):
     c = comp.Companion.__new__(comp.Companion)
     c.dnd, c._match = False, None
     c.manager = types.SimpleNamespace(mascots={i: p for i, p in enumerate(pets)})
-    c.feel = _Feel()
+    c.feel, c.pad = _Feel(), _Feel()
     c.counts = counter.DayCount(tmp_path / "c.json")
     c._keymap = False
     return c
@@ -235,7 +245,30 @@ def test_only_counter_pets_get_keys_and_clicks(monkeypatch, tmp_path):
     assert keys.hits == [("key", -1, "W")] and clicks.hits == [("click", 0, None)]
     assert life.hits == [] and gif.hits == []       # las demás no reaccionan al teclado
     assert (c.counts.keys, c.counts.clicks) == (1, 1)
-    assert keys.shown[-1] == (1, 1)
+    assert keys.shown[-1] == (1, 1, 0)
+
+
+def test_the_gamepad_is_listened_only_when_wanted(monkeypatch, tmp_path):
+    clicks = _DirPet("counter", ("default", "click"))
+    c = _director(monkeypatch, [_DirPet("life"), clicks], tmp_path)
+    c.apply_input()
+    assert not c.pad.running                        # nadie lo usa
+    keys = c.manager.mascots[7] = _DirPet("counter", ("default", "key"))
+    c.apply_input()
+    assert c.pad.running and "pad" not in c.feel.want
+    c._on_pad("left")
+    c._on_stick(1, 0.5, 0.0)
+    c._on_pad_release("left")
+    assert keys.hits == [("pad", "left", -1), ("stick", 1, 0.5, 0.0), ("unpad", "left")]
+    assert ("pad", "left", -1) not in clicks.hits
+    assert c.counts.pad == 1 and c.counts.keys == 0 and keys.shown[-1] == (0, 0, 1)
+    keys.anim["gamepad"] = False                    # se apaga en su ficha
+    c.apply_input()
+    assert not c.pad.running and c.feel.running
+    keys.anim["gamepad"] = True
+    c.dnd = True
+    c.apply_input()
+    assert not c.pad.running
 
 
 # ═════════════════════════════ la mascota ═══════════════════════════════════
@@ -378,10 +411,10 @@ def test_key_cells_follow_the_marked_keyboard():
 
 def test_paw_and_mouse_layers_ask_for_the_right_resources():
     a = {"poses": ["default", "paw", "mouse"], "rig": {"keyboard": [[0, 0], [9, 0], [9, 4], [0, 4]]}}
-    assert counter.resources(a) == {"keys", "clicks", "move"}
+    assert counter.resources(a) == {"keys", "clicks", "move", "pad"}
     assert counter.missing(a) is None
     a2 = {"poses": ["default", "paw"]}
-    assert counter.resources(a2) == {"keys"}
+    assert counter.resources(a2) == {"keys", "pad"}
     assert "teclado" in counter.missing(a2)                  # falta marcar su teclado
     assert counter.detect_mode(["default", "paw", "mouse"]) == "counter"
 
@@ -458,7 +491,7 @@ def _rig_pet(tmp_path, poses=("default", "paw", "mouse")):
     o._counter_render = lambda: None
     for name in dir(CounterMixin):
         if name.startswith(("_rig", "_frac", "_paw", "_orig", "_arm", "counter_", "_counter",
-                            "_kps", "_pen")):
+                            "_kps", "_pen", "_pad", "_key_picture")):
             attr = getattr(CounterMixin, name)
             if callable(attr):
                 setattr(o, name, types.MethodType(attr, o))
@@ -528,7 +561,7 @@ def test_key_images_use_bongocat_names_and_fall_back():
     assert counter.key_image(57, names) == "Space"
     assert counter.key_image(59, names) == "Num1"            # F1 → la tecla 1
     assert counter.key_image(25, names) is None or counter.key_image(25, names) in names
-    assert counter.resources({"poses": ["default"], "key_images": ["KeyQ"]}) == {"keys"}
+    assert counter.resources({"poses": ["default"], "key_images": ["KeyQ"]}) == {"keys", "pad"}
     assert counter.missing({"poses": ["default", "paw"], "key_images": ["KeyQ"]}) is None
 
 
@@ -629,7 +662,7 @@ def test_import_bongocat_models_folder(tmp_path, monkeypatch):
     assert len(lib.animations) == 2 and "_general" in probs
     kb = next(a for a in lib.animations.values() if a["name"].endswith("keyboard"))
     assert kb["mode"] == "counter" and sorted(kb["key_images"]) == ["KeyA", "UpArrow"]
-    assert counter.resources(kb) == {"keys"} and counter.missing(kb) is None
+    assert counter.resources(kb) == {"keys", "pad"} and counter.missing(kb) is None
     assert (paths.ANIMATIONS_DIR / kb["id"] / "keys" / "UpArrow.png").is_file()
     assert counter.key_image(103, set(kb["key_images"])) == "UpArrow"
 
@@ -720,7 +753,7 @@ def test_counter_rest_layers_follow_the_chosen_animation():
     assert c.rest_layers(anim, "tablet") == ["tablet", "pen", "paw_tablet"]
 
 
-def test_bongocat_gamepad_model_is_skipped(tmp_path, monkeypatch):
+def test_bongocat_gamepad_model_is_imported(tmp_path, monkeypatch):
     from PIL import Image
     import pytest
     from animalinux import paths, folderimport, bongocat
@@ -729,7 +762,8 @@ def test_bongocat_gamepad_model_is_skipped(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "LIBRARY_FILE", tmp_path / "lib.json")
     root = tmp_path / "models"
     for m, keys in (("keyboard", {"left-keys": ["KeyA"]}),
-                    ("gamepad", {"left-keys": ["DpadUp"], "right-keys": ["South"]})):
+                    ("gamepad", {"left-keys": ["DpadUp"], "right-keys": ["South"]}),
+                    ("otro", {"left-keys": ["Volante"]})):
         res = root / m / "resources"
         for kd, names in keys.items():
             (res / kd).mkdir(parents=True)
@@ -738,7 +772,12 @@ def test_bongocat_gamepad_model_is_skipped(tmp_path, monkeypatch):
         Image.new("RGBA", (40, 30), (255, 255, 255, 255)).save(res / "cover.png")
     lib = Library()
     aid, probs = folderimport.import_folder(lib, root)
-    assert [a["name"] for a in lib.animations.values()] == ["BongoCat · keyboard"]
-    assert any("gamepad" in p for p in probs["_general"])
-    with pytest.raises(RuntimeError, match="gamepad"):
-        bongocat.import_bongocat(lib, root / "gamepad")
+    byname = {a["name"]: a for a in lib.animations.values()}
+    assert set(byname) == {"BongoCat · keyboard", "BongoCat · gamepad"}
+    pad = byname["BongoCat · gamepad"]
+    assert pad["key_sides"] == {"DpadUp": "right", "South": "left"}
+    from animalinux.core import counter
+    assert counter.resources(pad) == {"pad"}
+    assert any("otro" in p for p in probs["_general"])
+    with pytest.raises(RuntimeError):
+        bongocat.import_bongocat(lib, root / "otro")

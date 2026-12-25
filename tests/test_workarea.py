@@ -98,9 +98,59 @@ def test_arrastrando_no_la_mueve():
     assert (p._x, p._y) == (1900, 960)
 
 
-def test_sonda_layer_shell_cuenta_lo_vertical_abajo():
-    got = []
-    workarea.LayerProbe._results.clear()
-    workarea.LayerProbe._results[(0, 0)] = workarea.sane((0, 0, 0, 1080 - 1040), 1920, 1080)
-    assert workarea.LayerProbe.get(None, 0, 0, 1920, 1080, got.append) == (0, 0, 0, 40)
-    workarea.LayerProbe.forget()
+# ── la pantalla cambia: el fallo de «salen por debajo de la pantalla» ───────
+def test_pantalla_mas_baja_la_trae_al_suelo_nuevo():
+    p = Pet(1800, 960)
+    p._apply_insets(None)
+    p._screen_w, p._screen_h = 1366, 768       # otra resolución, otra escala u otro monitor
+    assert p._apply_insets(None)
+    assert p._floor_y == p._ground_y == p._y == 768 - 120
+    assert p._x == 1366 - 100
+    p._screen_w, p._screen_h = 1920, 1080      # y al volver, al suelo de antes
+    p._apply_insets(None)
+    assert p._y == 960
+
+
+def test_arrastrando_el_suelo_si_se_actualiza():
+    p = Pet(500, 300)
+    p._dragging = True
+    p._apply_insets((0, 0, 0, 48))
+    assert p._floor_y == 1080 - 48 - 120 and p._y == 300
+
+
+def test_quieta_guardada_en_otra_pantalla_vuelve_a_verse():
+    p = Pet(1700, 1000)
+    p.mode = "gif"
+    p._screen_w, p._screen_h = 1366, 768
+    p._apply_insets(None)
+    assert (p._x, p._y) == (1366 - 100, 768 - 120)
+    p = Pet(-40, 700)                          # asomada por un borde a propósito: se queda
+    p.mode = "gif"
+    p._apply_insets((0, 0, 0, 48))
+    assert (p._x, p._y) == (-40, 700)
+
+
+# ── shells personalizadas en Hyprland ───────────────────────────────────────
+def _hypr(*surfaces, reserved=(0, 0, 0, 0)):
+    mons = [{"name": "DP-1", "x": 1920, "y": 0, "reserved": list(reserved)}]
+    lay = {"DP-1": {"levels": {"0": [], "2": [dict(zip(("namespace", "x", "y", "w", "h"), s)) for s in surfaces], "3": []}}}
+    return workarea.hypr_insets(1920, 0, 1920, 1080, mons, lay)
+
+
+def test_barra_que_no_reserva_sitio():
+    assert _hypr(("quickshell", 1920, 1032, 1920, 48)) == (0, 0, 0, 48)
+    assert _hypr(("bar-0", 1930, 1024, 1900, 46)) == (0, 0, 0, 56)            # flotante, con margen
+    assert _hypr(("ags", 1920, 0, 1920, 40), ("eww", 1920, 40, 60, 1040)) == (60, 40, 0, 0)
+
+
+def test_lo_que_no_es_una_barra_no_mueve_el_suelo():
+    assert _hypr(("quickshell:dock", 1920, 1000, 1920, 80)) == (0, 0, 0, 0)   # se esconde solo
+    assert _hypr(("qs-floating-overlay", 1920, 0, 1920, 1080)) == (0, 0, 0, 0)
+    assert _hypr(("quickshell", 2500, 1000, 700, 80)) == (0, 0, 0, 0)         # corta: no llega de lado a lado
+    assert _hypr(("quickshell", 0, 1032, 1920, 48)) == (0, 0, 0, 0)           # de otro monitor
+    assert _hypr(("animalinux-pitch", 1920, 1000, 1920, 80)) == (0, 0, 0, 0)
+
+
+def test_lo_reservado_manda_sobre_la_forma():
+    # la ventana de la barra mide más de lo que reserva (sombra, esquinas redondas)
+    assert _hypr(("quickshell", 1920, 1000, 1920, 80), reserved=(0, 0, 0, 44)) == (0, 0, 0, 44)

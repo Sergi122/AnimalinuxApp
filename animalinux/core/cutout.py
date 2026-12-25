@@ -74,7 +74,8 @@ def _install_engine():
     """pip install --user onnxruntime (solo fuera del AnimaWin empaquetado)."""
     if getattr(sys, "frozen", False):
         raise CutoutError(tr("Falta el motor de IA en esta instalación. Reinstala la app."))
-    cmd = [sys.executable, "-m", "pip", "install", "--user", "--quiet", "onnxruntime"]
+    cmd = [sys.executable, "-m", "pip", "install", "--user", "--quiet",
+           "--no-deps", "onnxruntime"]      # numpy ya está; su protobuf taparía el del sistema
     if sys.platform != "win32":
         cmd.insert(5, "--break-system-packages")    # pip --user en distros con PEP 668
     try:

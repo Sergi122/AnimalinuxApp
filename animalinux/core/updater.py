@@ -139,6 +139,18 @@ def _run(cmd, cwd, log):
         raise RuntimeError("\n".join(tail) or tr("{cmd} falló ({code})", cmd=cmd[0], code=p.returncode))
 
 
+def _set_pkgver(pkgbuild: Path, version: str) -> None:
+    """Fija la versión en el PKGBUILD descargado. El de las etiquetas v0.8.6 a
+    v0.8.8 llevaba la ANTERIOR (se subía después de etiquetar): makepkg bajaba
+    e instalaba la versión vieja y la app volvía a ofrecer la nueva."""
+    text = pkgbuild.read_text(encoding="utf-8")
+    text, n = re.subn(r"(?m)^pkgver=.*$", f"pkgver={version}", text)
+    if n != 1:
+        raise RuntimeError(tr("El PKGBUILD descargado no tiene la forma esperada."))
+    text = re.sub(r"(?m)^pkgrel=.*$", "pkgrel=1", text)
+    pkgbuild.write_text(text, encoding="utf-8")
+
+
 def apply_update(version: str, log=lambda _m: None) -> None:
     """Descarga e instala `version`. Lanza RuntimeError si algo falla.
     Bloqueante: llamar desde un hilo."""
@@ -159,10 +171,11 @@ def apply_update(version: str, log=lambda _m: None) -> None:
             if not shutil.which("makepkg"):
                 raise RuntimeError(tr("Falta makepkg (paquete base-devel)."))
             log(tr("Construyendo el paquete…"))
+            _set_pkgver(src / "PKGBUILD", version)
             # --skipchecksums: el sha256 del PKGBUILD de un tag es el de la
             # versión anterior (se calcula después de crear el tag).
             _run(["makepkg", "-f", "--noconfirm", "--skipchecksums"], src, log)
-            pkgs = sorted(src.glob("animalinux-*.pkg.tar.*"))
+            pkgs = sorted(src.glob(f"animalinux-{version}-*.pkg.tar.*"))
             pkgs = [p for p in pkgs if not p.name.endswith(".sig")]
             if not pkgs:
                 raise RuntimeError(tr("makepkg no generó ningún paquete."))

@@ -13,6 +13,7 @@ from gi.repository import GLib
 
 from ..backends import current as backend
 from ..overlay import MascotWindow
+from . import counter
 
 
 class MascotManager:
@@ -32,6 +33,8 @@ class MascotManager:
         # (ver backends/linux/gnome_shell.py). Aquí solo se lleva la lista.
         self.shell_mode = False
         self.shell = {}            # anim_id -> rev (recarga de poses)
+        self._loans = set()        # quién las tiene en ventanas: "sport", "game", "toys"
+        self._shell_mood = None
 
     # ---------- modo GNOME (extensión de GNOME Shell) ----------
     def init_shell(self):
@@ -50,7 +53,7 @@ class MascotManager:
         return status
 
     def _use_shell(self, anim):
-        return self.shell_mode and anim.get("mode", "life") == "life"
+        return self.shell_mode and not self._loans and anim.get("mode", "life") == "life"
 
     def _sync_shell(self):
         if not self.shell_mode:
@@ -60,9 +63,10 @@ class MascotManager:
         for aid, rev in self.shell.items():
             a = self.library.animations.get(aid, {})
             pets.append({"id": aid, "scale": float(a.get("scale", 1.0)),
-                         "fps": int(a.get("fps", 8)), "rev": rev})
+                         "fps": int(a.get("fps", 8)), "rev": rev,
+                         "loop_from": a.get("loop_from") or {}, "walk_px": a.get("walk_px") or 0})
         try:
-            gnome_shell.write_sync(pets, self.hidden)
+            gnome_shell.write_sync(pets, self.hidden, self._shell_mood)
         except OSError:
             pass
 
@@ -81,6 +85,7 @@ class MascotManager:
         """Pasar las mascotas de la extensión a ventanas normales."""
         ids = list(self.shell)
         self.shell.clear()
+        self._loans.clear()
         self._sync_shell()
         self.shell_mode = False
         for aid in ids:
@@ -91,15 +96,47 @@ class MascotManager:
     def enter_shell(self):
         """Pasar las mascotas Con vida de ventanas a la extensión (si está activa)."""
         status = self.init_shell()
-        if not self.shell_mode:
-            return status
+        if self.shell_mode and not self._loans:
+            self._windows_to_shell()
+        return status
+
+    def _windows_to_shell(self):
         for aid, win in list(self.mascots.items()):
-            if win.mode == "life":
+            if win.mode == "life" and not getattr(win, "_leaving", False):
                 self.mascots.pop(aid)
                 win.destroy_window()
                 self.shell[aid] = 0
         self._sync_shell()
-        return status
+
+    def borrow(self, why):
+        """Los deportes, los juegos y los juguetes mueven ventanas de la app. En
+        modo GNOME las mascotas Con vida las dibuja la extensión: mientras dure
+        uno de ellos pasan a ventanas, y give_back() las devuelve."""
+        if not self.shell_mode:
+            return
+        self._loans.add(why)
+        ids = list(self.shell)
+        if not ids:
+            return
+        self.shell.clear()
+        self._sync_shell()
+        for aid in ids:
+            anim = self.library.animations.get(aid)
+            if anim:
+                self.spawn(anim)
+
+    def give_back(self, why):
+        if why not in self._loans:
+            return
+        self._loans.discard(why)
+        if self.shell_mode and not self._loans:
+            self._windows_to_shell()
+
+    def set_shell_mood(self, mood):
+        """El humor (música, noche…) de las que dibuja la extensión."""
+        if mood != self._shell_mood:
+            self._shell_mood = mood
+            self._sync_shell()
 
     # ---------- plataformas (andar por ventanas) ----------
     def start_platform_watch(self, interval_ms=1500):
@@ -132,14 +169,50 @@ class MascotManager:
         panel de KDE...), mover el suelo y las paredes de las mascotas. KDE
         avisa solo; en el resto se vuelve a medir cada pocos segundos (la
         medida es una consulta barata al compositor, con caché)."""
-        if backend.NAME != "linux":
-            return
-        from ..backends.linux import kwin
-        if kwin.active():
-            kwin.bridge().on_area(self._on_area)
-        else:
-            from gi.repository import GLib
-            GLib.timeout_add_seconds(6, self._area_tick)
+        from gi.repository import Gdk, GLib
+        self._mons, self._area_id = [], 0
+        mons = Gdk.Display.get_default().get_monitors()
+        mons.connect("items-changed", self._watch_monitors)
+        self._watch_monitors(mons)
+        if backend.NAME == "linux":
+            from ..backends.linux import hypr, kwin
+            if kwin.active():
+                kwin.bridge().on_area(self._on_area)
+                return
+            for ev in ("openlayer", "closelayer", "configreloaded"):      # Hyprland avisa de cada barra
+                hypr.events().on(ev, self._on_layer)
+        GLib.timeout_add_seconds(6, self._area_tick)
+
+    def _watch_monitors(self, mons, *_):
+        for m, hid in self._mons:
+            m.disconnect(hid)
+        self._mons = [(m, m.connect("notify::geometry", self.screens_changed)) for m in mons]
+        self.screens_changed()
+
+    def _on_layer(self, namespace):
+        if not namespace.startswith("animalinux"):
+            self.screens_changed()
+        return False
+
+    def screens_changed(self, *_):
+        """Otra resolución o escala, un monitor que llega o se va, una barra
+        nueva: se vuelve a medir todo (una sola vez aunque avisen varios)."""
+        from gi.repository import GLib
+        if not self._area_id:
+            self._area_id = GLib.timeout_add(300, self._remeasure)
+
+    def _remeasure(self):
+        self._area_id = 0
+        if backend.NAME == "linux":
+            from ..backends.linux import workarea
+            workarea.forget()
+        elif backend.NAME == "windows":
+            from ..backends.windows import win32
+            win32.forget_scale()
+        for win in list(self.mascots.values()) + list(self.toys.values()):
+            if win.get_mapped():
+                win._update_screen_size()
+        return False
 
     def _area_tick(self):
         if not self.hidden:
@@ -155,11 +228,14 @@ class MascotManager:
     def spawn(self, anim):
         if anim["id"] in self.mascots or anim["id"] in self.shell:
             return
+        frames_dir = self.library.frames_dir(anim["id"])
+        if next(iter(frames_dir.glob("frame_*")), None) is None:
+            print(f"[mascota] «{anim.get('name')}» no tiene dibujos en {frames_dir}: no se abre", flush=True)
+            return
         if self._use_shell(anim):
             self.shell[anim["id"]] = 0
             self._sync_shell()
             return
-        frames_dir = self.library.frames_dir(anim["id"])
         win = MascotWindow(self.app, anim, frames_dir, on_moved=self.on_moved)
         self.mascots[anim["id"]] = win
         win.start()
@@ -200,6 +276,7 @@ class MascotManager:
         frames = Path(__file__).resolve().parent.parent / "ui" / "assets" / "toys" / kind
         if not (frames / "frame_0000.png").exists():
             return None
+        self.borrow("toys")
         self._toy_n += 1
         tid = f"toy-{kind}-{self._toy_n}"
         # aparece arriba, cerca de una mascota (o en el centro)
@@ -222,6 +299,8 @@ class MascotManager:
         win = self.toys.pop(tid, None)
         if win is not None:
             win.destroy_window()
+        if not self.toys:
+            self.give_back("toys")
         return False
 
     def set_hidden_all(self, hidden):
@@ -292,11 +371,20 @@ class MascotManager:
                 self.spawn(anim)
 
     def pause_all(self, active):
+        """`active`: True/False para todas, o el rectángulo de la ventana a
+        pantalla completa: solo descansan las del monitor que tapa."""
         if self.hidden:
             return
         for win in list(self.mascots.values()) + list(self.toys.values()):
             if win.get_visible():          # las de otro escritorio siguen dormidas
-                win.set_paused(active)
+                win.set_paused(self._covered(win, active))
+
+    @staticmethod
+    def _covered(win, area):
+        if not isinstance(area, tuple):
+            return bool(area)
+        x0, y0, x1, y1 = area
+        return x0 <= getattr(win, "_mon_x", x0) < x1 and y0 <= getattr(win, "_mon_y", y0) < y1
 
     def check_proximity(self):
         """Saludo entre mascotas que se cruzan (modo Vida). Idea 7: se miran,
@@ -307,7 +395,11 @@ class MascotManager:
         for i in range(len(life)):
             for j in range(i + 1, len(life)):
                 a, b = life[i], life[j]
-                if abs(a.center_x() - b.center_x()) < 90:
+                # juntas de verdad: mismo monitor y pies a la misma altura (no
+                # una subida a una ventana y la otra en el piso)
+                if (a._mon_x == b._mon_x and a.get_visible() and b.get_visible()
+                        and abs(a.center_x() - b.center_x()) < 90
+                        and abs((a._y + a._cat_h) - (b._y + b._cat_h)) < 40):
                     a.meet(b.center_x())
                     b.meet(a.center_x())
         return True
@@ -327,6 +419,8 @@ class MascotManager:
         if pose not in poses:
             poses = poses + [pose]
         kw = {"poses": poses}
+        if anim.get("mode", "gif") == "gif":       # un GIF al que le dibujan más movimientos cobra vida
+            kw["mode"] = counter.detect_mode(poses)
         if fps:
             kw["fps"] = fps
         self.library.update(anim_id, **kw)

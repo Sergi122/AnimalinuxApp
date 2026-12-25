@@ -100,31 +100,42 @@ class _Win:
 
 
 class _Lib:
-    def __init__(self, anims):
-        self.animations = anims
+    def __init__(self, anims, folder):
+        self.animations, self.folder = anims, folder
+        for aid in anims:
+            (folder / aid).mkdir()
+            (folder / aid / "frame_0000.png").touch()
 
     def frames_dir(self, aid):
-        return f"/tmp/{aid}"
+        return self.folder / aid
 
 
 class _App:
-    def __init__(self, anims):
-        self.library = _Lib(anims)
+    def __init__(self, anims, folder):
+        self.library = _Lib(anims, folder)
         self.companion = None
 
 
 @pytest.fixture
-def manager(monkeypatch):
+def manager(monkeypatch, tmp_path):
     anims = {"life1": {"id": "life1", "mode": "life", "scale": 2.0, "fps": 8},
              "cnt1": {"id": "cnt1", "mode": "counter", "scale": 1.0, "fps": 8},
              "gif1": {"id": "gif1", "mode": "gif", "scale": 1.0, "fps": 10}}
     writes = []
-    monkeypatch.setattr(gs, "write_sync", lambda pets, hidden=False: writes.append(
+    monkeypatch.setattr(gs, "write_sync", lambda pets, hidden=False, mood=None: writes.append(
         ([dict(p) for p in pets], hidden)))
     monkeypatch.setattr(mm, "MascotWindow", _Win)
-    m = mm.MascotManager(_App(anims))
+    m = mm.MascotManager(_App(anims, tmp_path))
     m.shell_mode = True
     return m, anims, writes
+
+
+def test_a_pet_whose_drawings_are_gone_is_not_opened(manager):
+    m, anims, writes = manager
+    anims["rota"] = {"id": "rota", "name": "Rota", "mode": "life"}      # borraron su carpeta a mano
+    anims["gif2"] = dict(anims["gif1"], id="gif2"); (m.library.folder / "gif2").mkdir()
+    for a in anims.values(): m.spawn(a)
+    assert set(m.shell) == {"life1"} and set(m.mascots) == {"cnt1", "gif1"}
 
 
 def test_living_pets_go_to_the_extension_others_keep_their_window(manager):
@@ -133,7 +144,7 @@ def test_living_pets_go_to_the_extension_others_keep_their_window(manager):
         m.spawn(a)
     assert set(m.shell) == {"life1"}
     assert set(m.mascots) == {"cnt1", "gif1"}
-    assert writes[-1] == ([{"id": "life1", "scale": 2.0, "fps": 8, "rev": 0}], False)
+    assert writes[-1] == ([{"id": "life1", "scale": 2.0, "fps": 8, "rev": 0, "loop_from": {}, "walk_px": 0}], False)
 
 
 def test_turn_off_reload_hide_and_quit(manager):
@@ -179,3 +190,22 @@ def test_without_shell_mode_nothing_changes(manager):
     m.shell_mode = False
     m.spawn(anims["life1"])
     assert "life1" in m.mascots and not m.shell and not writes
+
+
+def test_sports_games_and_toys_borrow_the_pets_and_give_them_back(manager):
+    """En modo GNOME nadie encontraba a las mascotas: «Hace falta al menos una…»."""
+    m, anims, writes = manager
+    for a in anims.values():
+        m.spawn(a)
+    assert set(m.shell) == {"life1"}
+    m.borrow("sport")
+    assert not m.shell and "life1" in m.mascots and writes[-1][0] == []
+    m.borrow("toys")
+    m.give_back("sport")
+    assert "life1" in m.mascots                          # todavía hay un juguete
+    m.give_back("toys")
+    assert set(m.shell) == {"life1"} and set(m.mascots) == {"cnt1", "gif1"}
+    m.give_back("toys")                                  # de más: no pasa nada
+    m.shell_mode = False
+    m.borrow("sport")                                    # fuera de GNOME no hace nada
+    assert set(m.shell) == {"life1"}

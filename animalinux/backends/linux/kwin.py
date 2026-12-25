@@ -83,6 +83,8 @@ function sendArea() {
 }
 function soon() { if (!pending) { pending = true; sendWindows(); } }
 function hook(w) {
+    // un panel que crece, encoge o se esconde cambia el suelo
+    if (w.dock) { w.frameGeometryChanged.connect(soon); return; }
     // solo ventanas de verdad: las mascotas (layer-shell) se mueven sin parar
     if (!(w.normalWindow || w.dialog)) return;
     w.frameGeometryChanged.connect(soon);
@@ -95,6 +97,8 @@ for (var i = 0; i < all.length; i++) hook(all[i]);
 workspace.windowAdded.connect(function (w) { hook(w); soon(); });
 workspace.windowRemoved.connect(soon);
 workspace.windowActivated.connect(soon);
+if (workspace.screensChanged) workspace.screensChanged.connect(soon);
+if (workspace.virtualScreenGeometryChanged) workspace.virtualScreenGeometryChanged.connect(soon);
 var lastDesk = deskNum();
 workspace.currentDesktopChanged.connect(function () {
     var now = deskNum();

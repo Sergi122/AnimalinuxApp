@@ -62,62 +62,99 @@ def _bin_path() -> str:
     return found or "animalinux"
 
 
-# ── Hyprland ────────────────────────────────────────────────────────────────
-def _hypr_is_enabled() -> bool:
-    for f in _hypr_conf_files():
+# ── archivos de configuración del usuario ──────────────────────────────────
+def _read(p: Path) -> str:
+    # surrogateescape: lo que no sea UTF-8 vuelve al archivo tal como estaba
+    return p.read_text(encoding="utf-8", errors="surrogateescape")
+
+
+def _write(p: Path, text: str):
+    p.write_text(text, encoding="utf-8", errors="surrogateescape")
+
+
+def _any_enabled(files, regex) -> bool:
+    for f in files:
         try:
-            for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
-                m = _LINE_RE.match(line)
-                if m and not m.group(2):  # encontrada y NO comentada
-                    return True
+            lines = _read(f).split("\n")
         except OSError:
             continue
+        for line in lines:
+            m = regex.match(line)
+            if m and not m.group(2):          # encontrada y NO comentada
+                return True
     return False
 
 
-def _hypr_set(enabled: bool):
-    found_any = False
-    for f in _hypr_conf_files():
+def _toggle(files, regex, enabled: bool) -> bool:
+    """Comenta o descomenta las líneas de arranque que ya haya. ¿Había alguna?"""
+    found = False
+    for f in files:
         try:
-            text = f.read_text(encoding="utf-8", errors="ignore")
+            lines = _read(f).split("\n")
         except OSError:
             continue
-        out, changed = [], False
-        for line in text.splitlines():
-            m = _LINE_RE.match(line)
-            if m:
-                found_any = True
-                indent, commented, directive = m.group(1), m.group(2), m.group(3)
-                if enabled and commented:
-                    line = f"{indent}{directive}"
-                    changed = True
-                elif not enabled and not commented:
-                    line = f"{indent}# {directive}"
-                    changed = True
-            out.append(line)
+        changed = False
+        for i, line in enumerate(lines):
+            m = regex.match(line)
+            if not m:
+                continue
+            found = True
+            indent, commented, directive = m.group(1), m.group(2), m.group(3)
+            if enabled and commented:
+                lines[i], changed = f"{indent}{directive}", True
+            elif not enabled and not commented:
+                lines[i], changed = f"{indent}# {directive}", True
         if changed:
-            f.write_text("\n".join(out) + "\n", encoding="utf-8")
+            _write(f, "\n".join(lines))
+    return found
 
-    # No existía ninguna línea y se quiere activar → crearla.
-    if enabled and not found_any:
-        files = _hypr_conf_files()
-        target = None
-        # Preferir un archivo de "execs" si existe; si no, el primero.
-        for f in files:
-            if "exec" in f.name.lower():
-                target = f
-                break
-        if target is None:
-            target = files[0] if files else (_hypr_dir() / "hyprland.conf")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        prev = ""
-        if target.exists():
-            prev = target.read_text(encoding="utf-8", errors="ignore").rstrip("\n") + "\n"
-        block = (
-            "\n# Autostart de AnimaLinux\n"
-            f"exec-once = {_bin_path()} {DAEMON_ARG}\n"
-        )
-        target.write_text(prev + block, encoding="utf-8")
+
+def _append(target: Path, line: str, start: str = ""):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    prev = _read(target).rstrip("\n") + "\n" if target.exists() else start
+    _write(target, f"{prev}\n# Autostart de AnimaLinux\n{line}\n")
+
+
+# ── Hyprland ────────────────────────────────────────────────────────────────
+def _hypr_is_enabled() -> bool:
+    return _any_enabled(_hypr_conf_files(), _LINE_RE)
+
+
+def _hypr_target() -> Path:
+    """Dónde añadir la línea: un archivo de «execs» si lo hay; si no,
+    hyprland.conf. Nunca otro .conf de la carpeta (hypridle, hyprlock…):
+    Hyprland no los lee y la app no arrancaba."""
+    for f in _hypr_conf_files():
+        if "exec" in f.name.lower():
+            return f
+    return _hypr_dir() / "hyprland.conf"
+
+
+def _hypr_set(enabled: bool):
+    if not _toggle(_hypr_conf_files(), _LINE_RE, enabled) and enabled:
+        _append(_hypr_target(), f"exec-once = {_bin_path()} {DAEMON_ARG}")
+
+
+# ── Sway ────────────────────────────────────────────────────────────────────
+# Sway no mira ~/.config/autostart: el interruptor quedaba encendido y la app
+# no arrancaba.
+_SWAY_RE = re.compile(r"^(\s*)(#+\s*)?(exec(?:_always)?\s+\S*animalinux\b.*--daemon.*)$")
+
+
+def _sway_conf() -> Path:
+    old = Path.home() / ".sway" / "config"        # Sway mira primero esta
+    return old if old.is_file() else _config_home() / "sway" / "config"
+
+
+def _sway_is_enabled() -> bool:
+    return _any_enabled([_sway_conf()], _SWAY_RE)
+
+
+def _sway_set(enabled: bool):
+    conf = _sway_conf()
+    if not _toggle([conf], _SWAY_RE, enabled) and enabled:
+        # sin archivo propio usa el de /etc: al crear uno hay que seguir incluyéndolo
+        _append(conf, f"exec {_bin_path()} {DAEMON_ARG}", "include /etc/sway/config\n")
 
 
 # ── Hyprland con config en Lua ──────────────────────────────────────────────
@@ -210,21 +247,33 @@ def _xdg_set(enabled: bool):
 
 
 # ── API pública ─────────────────────────────────────────────────────────────
+def _kind() -> str:
+    """Quién arranca los programas en la sesión de AHORA. Que exista
+    ~/.config/hypr no basta: puede quedar de antes y estar usando KDE o GNOME,
+    que solo miran ~/.config/autostart."""
+    env = os.environ
+    hypr = bool(env.get("HYPRLAND_INSTANCE_SIGNATURE"))
+    desk = env.get("XDG_CURRENT_DESKTOP", "").lower()
+    if env.get("SWAYSOCK") and not hypr:
+        return "sway"
+    if hypr or not desk or "hyprland" in desk:
+        if _use_hypr_lua():
+            return "lua"
+        if _use_hypr():
+            return "hypr"
+    return "xdg"
+
+
 def is_enabled() -> bool:
     """¿Arranca AnimaLinux al iniciar sesión?"""
     try:
-        if _use_hypr_lua():
-            return _lua_is_enabled()
-        return _hypr_is_enabled() if _use_hypr() else _xdg_is_enabled()
+        return {"lua": _lua_is_enabled, "hypr": _hypr_is_enabled,
+                "sway": _sway_is_enabled, "xdg": _xdg_is_enabled}[_kind()]()
     except OSError:
         return False
 
 
 def set_enabled(enabled: bool):
     """Activa o desactiva el arranque automático (efecto al próximo login)."""
-    if _use_hypr_lua():
-        _lua_set(enabled)
-    elif _use_hypr():
-        _hypr_set(enabled)
-    else:
-        _xdg_set(enabled)
+    {"lua": _lua_set, "hypr": _hypr_set,
+     "sway": _sway_set, "xdg": _xdg_set}[_kind()](enabled)

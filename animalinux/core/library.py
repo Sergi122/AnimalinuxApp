@@ -21,13 +21,27 @@ Estructura del JSON:
 Los frames .png viven en  DATA_DIR/animations/<id>/frame_0000.png ...
 """
 import json
+import locale
+import os
 import shutil
+import threading
 import uuid
 from .. import paths
 
 
+def _read_text(path):
+    """Siempre UTF-8. Hasta 0.8.8 en Windows se guardaba con la codificación
+    del sistema (cp1252…): esas bibliotecas se siguen pudiendo leer."""
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode(locale.getpreferredencoding(False), errors="replace")
+
+
 class Library:
     def __init__(self):
+        self._lock = threading.Lock()     # las importaciones guardan desde otro hilo
         self.config = {"default_fps": 12}
         self.animations = {}
         self.load()
@@ -37,7 +51,7 @@ class Library:
         paths.ensure_dirs()
         if paths.LIBRARY_FILE.exists():
             try:
-                data = json.loads(paths.LIBRARY_FILE.read_text())
+                data = json.loads(paths.insist(lambda: _read_text(paths.LIBRARY_FILE)))
                 if not isinstance(data, dict) or not isinstance(data.get("animations", {}), dict):
                     raise ValueError("library.json con forma inesperada")
                 self.config = data.get("config", self.config)
@@ -63,10 +77,20 @@ class Library:
 
     def save(self):
         paths.ensure_dirs()
-        data = {"config": self.config, "animations": self.animations}
-        tmp = paths.LIBRARY_FILE.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-        tmp.replace(paths.LIBRARY_FILE)  # escritura atómica
+        # temporal propio de cada proceso e hilo: con un nombre fijo, dos
+        # guardados a la vez se lo quitaban y library.json quedaba a medias
+        tmp = paths.LIBRARY_FILE.with_name(
+            f"{paths.LIBRARY_FILE.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with self._lock:
+            # copia: otro hilo puede añadir una mascota mientras se escribe
+            data = {"config": dict(self.config),
+                    "animations": {k: dict(v) for k, v in list(self.animations.items())}}
+            text = json.dumps(data, indent=2, ensure_ascii=False)
+            try:
+                tmp.write_bytes(text.encode("utf-8", "replace"))
+                paths.swap_in(tmp, paths.LIBRARY_FILE)  # escritura atómica
+            finally:
+                tmp.unlink(missing_ok=True)
 
     # ---------- operaciones ----------
     def new_id(self):

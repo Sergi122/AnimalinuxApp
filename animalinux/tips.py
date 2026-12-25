@@ -99,7 +99,7 @@ TIPS = {
         ],
     },
     "key": {
-        "titulo": N_("Pulsar una tecla (Contador)"),
+        "titulo": N_("Pulsar una tecla"),
         "frames": 2,
         "tips": [
             N_("Cada tecla que tocas avanza UN cuadro de esta pose; si paras, termina sola y vuelve a «default»."),
@@ -109,7 +109,7 @@ TIPS = {
         ],
     },
     "key_left": {
-        "titulo": N_("Tecla con la pata izquierda (Contador)"),
+        "titulo": N_("Tecla con la pata izquierda"),
         "frames": 1,
         "tips": [
             N_("Se usa con las teclas de la mitad izquierda del teclado (Q, A, Z, 1–5…)."),
@@ -117,7 +117,7 @@ TIPS = {
         ],
     },
     "key_right": {
-        "titulo": N_("Tecla con la pata derecha (Contador)"),
+        "titulo": N_("Tecla con la pata derecha"),
         "frames": 1,
         "tips": [
             N_("Se usa con las teclas de la mitad derecha del teclado (P, L, Enter…)."),
@@ -125,7 +125,7 @@ TIPS = {
         ],
     },
     "click": {
-        "titulo": N_("Clic del mouse (Contador)"),
+        "titulo": N_("Clic del mouse"),
         "frames": 4,
         "tips": [
             N_("Cada clic avanza un cuadro y, si no haces más, la pose se ve entera y vuelve a «default»."),
@@ -201,6 +201,26 @@ TIPS = {
         "titulo": N_("El teclado (capa, opcional)"),
         "frames": 1,
         "tips": [N_("Dibuja el teclado aparte (no en «default») y se esconderá cuando elijas «Tableta de dibujo».")],
+    },
+    "gamepad": {
+        "titulo": N_("El mando (capa, opcional)"),
+        "frames": 1,
+        "tips": [N_("El mando de juego."), N_("Solo se ve cuando tocas el tuyo: entonces suelta el teclado y lo toma.")],
+    },
+    "stick": {
+        "titulo": N_("Las palancas del mando (capa, opcional)"),
+        "frames": 2,
+        "tips": [N_("Las palancas: la izquierda en un dibujo y la derecha en otro.")],
+    },
+    "pad_left": {
+        "titulo": N_("La mano izquierda en el mando (capa, opcional)"),
+        "frames": 2,
+        "tips": [N_("La mano izquierda en el mando: suelta y pulsando.")],
+    },
+    "pad_right": {
+        "titulo": N_("La mano derecha en el mando (capa, opcional)"),
+        "frames": 2,
+        "tips": [N_("La mano derecha en el mando: suelta y pulsando.")],
     },
 }
 

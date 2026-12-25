@@ -2,7 +2,7 @@
 
 # Animation editor — quick guide
 
-Open it with **New living animation → Free drawing**, or with **Edit** on a pet you already have.
+Open it with **Create → Living → Draw it freehand**, or from a pet's own page (**My pets** → the pet → **Drawing → Freehand**).
 It is inspired by **Toon Boom Harmony**: a toolbox, a Drawing/Camera tabbed view,
 panels on the right and a timeline with an exposure sheet.
 
@@ -32,6 +32,8 @@ panels on the right and a timeline with an exposure sheet.
 | **Camera** | Position, scale and rotation keys with interpolation; applied when exporting and saving the pose |
 | **Playback** | Loop, range start/end, FPS, audio (with `mpv`) |
 | **Drawing aids** | Smoothing, tablet pressure, H/V symmetry, mirror view, grid, safe area |
+| **Color** | Replace a color, hue/saturation/brightness with live preview, invert; palette from the drawing, open and save palettes (GIMP, Lospec, JASC, Paint.NET) |
+| **Exchange** | Import and export sprite sheets; copy and paste images with other apps |
 | **Files** | `.alproj` projects (opens older ones too), GIF, MP4 (with audio if `ffmpeg` is installed), PNG sequence, save pose, import an image or a sequence |
 
 It does not include Harmony's node view or cut-out rigging.
@@ -53,3 +55,6 @@ It does not include Harmony's node view or cut-out rigging.
 | `Alt+O` · `Shift+L` | Onion skin · light table |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S` · `Ctrl+Shift+S` | Save pose · save project |
+| `Ctrl+T` | **Transform**: rotate, scale and move the selection or the drawing with handles (vector layers too); `Enter` applies, `Esc` cancels |
+
+**Edit → Insert text…** writes with any font on your computer. If the app closes unexpectedly, the editor offers to **recover** your drawing next time.

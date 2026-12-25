@@ -34,12 +34,16 @@ CALLS = ("0", "15", "30", "40")
 class Tennis(RacketMatch):
     SPORT = "tennis"
     BALL = "tennis"
-    HOWTO = N_("Tu cursor es la raqueta: devuélvela a su cancha (puedes volear)")
+    HINTS = {**RacketMatch.HINTS,
+             "hit": (N_("Empuja la pelota hacia la derecha antes de que bote dos veces"), 2, 6)}
     VOLLEY_OK = True
     SECOND_SERVE = True
     TOSS_JUMP = True
-    E = 0.78                 # sale con un ángulo parecido al de llegada
-    FRIC = 0.9
+    E = 0.78                 # reglamento: de 254 cm rebota a unos 140
+    MU = 0.45                # la pista agarra: el bote la frena y la hace girar
+    HOLLOW = 0.55
+    FLOOR_E = 0.72
+    WALL_E = 0.65
     MAX_BALL = 26.0
     SMASH = (22.0, 28.0)
     RUN = 11.0
@@ -92,8 +96,8 @@ class Tennis(RacketMatch):
         return max(8 * self.S, 0.17 * p.h)
 
     def serve_kick(self, tx):
-        b = self.ball
-        self._drive(tx, max(14.0, abs(tx - b.x) / (17 * self.S)))
+        b = self.ball                       # más fuerte cuanto más le diste
+        self._drive(tx, max(14.0, abs(tx - b.x) / ((11.5 + 8 * self.serve_q) * self.S)))
 
     def shot(self, p, tx, near, far):
         b = self.ball
@@ -129,7 +133,7 @@ class Tennis(RacketMatch):
             self.server_team = self.tb_first if ((n + 1) // 2) % 2 == 0 else self.other(self.tb_first)
             if a >= 7 and a - b >= 2:
                 self.games[who] += 1
-                self.say(tr("¡Tie-break y set!"), 1.6, (1, 0.9, 0.4), y=self.H * 0.38)
+                self.say(tr("¡Tie-break y set!"), 1.6, (1, 0.9, 0.4), y=self.H * 0.43)
                 self.pts = {"you": 0, "pets": 0}
                 self.tiebreak = False
                 won_set = True
@@ -142,14 +146,14 @@ class Tennis(RacketMatch):
                 self.pts = {"you": 0, "pets": 0}
                 g, h = self.games[who], self.games[o]
                 self.say(tr("Juego") + f"  {self.games['you']} – {self.games['pets']}", 1.4,
-                         (1, 1, 1), y=self.H * 0.38, size=0.8)
+                         (1, 1, 1), y=self.H * 0.43, size=0.8)
                 if self.mode == "points" and g >= 6 and g - h >= 2:
                     won_set = True
                 self._next_game_server()
                 if self.mode == "points" and g == 6 and h == 6:
                     self.tiebreak = True
                     self.tb_first = self.server_team
-                    self.say(tr("¡Tie-break! A 7 puntos"), 1.6, (1, 0.85, 0.4), y=self.H * 0.44)
+                    self.say(tr("¡Tie-break! A 7 puntos"), 1.6, (1, 0.85, 0.4), y=self.H * 0.48)
         self.score = dict(self.games)
         return self.mode == "points" and won_set
 
@@ -166,13 +170,17 @@ class Tennis(RacketMatch):
         if y >= 3 and p >= 3:
             if y == p:
                 return tr("Iguales (deuce)")
-            return tr("Ventaja tú") if y > p else tr("Ventaja mascotas")
+            return tr("Ventaja tú") if y > p else tr("Ventaja rivales")
         return f"{CALLS[min(y, 3)]} – {CALLS[min(p, 3)]}"
 
+    def board_score(self):
+        return self.call()                   # lo que cambia con cada punto, en grande
+
     def board_sub(self):
-        srv = tr("saque: tú") if self.server_team == "you" else tr("saque: mascotas")
-        head = super().board_sub() if self.mode == "time" else tr("1 set a 6 juegos")
-        return f"{self.call()}   ·   {head} · {srv}"
+        return tr("Juegos: {a} – {b}", a=self.games["you"], b=self.games["pets"]) + "   ·   " + super().board_sub()
+
+    def goal_line(self):
+        return tr("Gana quien llegue a {n} juegos", n=6)
 
     # ── dibujo ────────────────────────────────────────────────────────────
     def draw_field(self, cr):

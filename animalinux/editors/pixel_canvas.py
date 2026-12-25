@@ -26,10 +26,12 @@ from PIL import Image, ImageDraw
 
 from ..i18n import tr
 from .editor_utils import premultiply_bgra
+from .transform import Transform, TransformMixin, paste_over, place_mask
 
 ZOOM_STEPS = [1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64]
 MAX_UNDO   = 100
 MAX_FRAMES = 120
+MAX_HOLD = 30
 THUMB      = 44
 ONION_ALPHA = 0.28
 BG_VIEW    = (0.396, 0.333, 0.380)      # #655561 — gris violáceo de Aseprite
@@ -101,7 +103,7 @@ class Layer:
 
 
 # ── Lienzo ───────────────────────────────────────────────────────────────────
-class PixelCanvas(Gtk.DrawingArea):
+class PixelCanvas(TransformMixin, Gtk.DrawingArea):
     def __init__(self, cw: int = 64, ch: int = 64):
         super().__init__()
         self.cw, self.ch = cw, ch
@@ -134,6 +136,7 @@ class PixelCanvas(Gtk.DrawingArea):
 
         # selección
         self.sel = None                 # np.ndarray bool (ch, cw) | None
+        self.holds = []                 # cuánto dura cada fotograma (ver hold())
         self._sel_path = None
         self._ants = 0.0
         self._clip = None
@@ -225,6 +228,19 @@ class PixelCanvas(Gtk.DrawingArea):
 
     @property
     def frame_count(self): return len(self.layers[0].frames)
+
+    def hold(self, i):
+        """Cuántas veces lo normal dura un fotograma (1 = lo que marcan los FPS)."""
+        return self.holds[i] if i < len(self.holds) else 1
+
+    def change_hold(self, by):
+        n = max(1, min(MAX_HOLD, self.hold(self._cur) + by))
+        if n == self.hold(self._cur): return
+        self.snap_full()
+        self.holds = [self.hold(i) for i in range(self.frame_count)]
+        self.holds[self._cur] = n
+        self._status(tr("Este fotograma dura {n} veces lo normal", n=n) if n > 1 else tr("Este fotograma dura lo normal"))
+        self._notify(layers=True)
 
     @property
     def layer(self): return self.layers[self._layer]
@@ -340,14 +356,18 @@ class PixelCanvas(Gtk.DrawingArea):
         z = self.zoom
         return int((sx - self._ox) // z), int((sy - self._oy) // z)
 
+    def _s2f(self, sx, sy):                 # como _s2c, sin redondear al píxel
+        return (sx - self._ox) / self.zoom, (sy - self._oy) / self.zoom
+
     # ── undo / redo ──────────────────────────────────────────────────────────
     def _state(self):
         return ("full", self.cw, self.ch,
                 [(l.name, l.visible, l.locked, l.opacity, [bytes(f) for f in l.frames])
-                 for l in self.layers], self._layer, self._cur)
+                 for l in self.layers], self._layer, self._cur, list(self.holds))
 
     def _apply_state(self, st):
-        _, w, h, layers, li, fi = st
+        _, w, h, layers, li, fi, holds = st
+        self.holds = list(holds)
         size_changed = (w, h) != (self.cw, self.ch)
         self.cw, self.ch = w, h
         self.layers = []
@@ -480,7 +500,9 @@ class PixelCanvas(Gtk.DrawingArea):
         self._cur = max(0, min(idx, self.frame_count - 1))
         self.queue_draw(); self._notify()
 
-    def _insert_frame(self, at, make):
+    def _insert_frame(self, at, make, hold=1):
+        self.holds = [self.hold(i) for i in range(self.frame_count)]
+        self.holds.insert(at, hold)
         for l in self.layers:
             l.frames.insert(at, make(l))
         self._cur = at
@@ -498,13 +520,14 @@ class PixelCanvas(Gtk.DrawingArea):
         if self.frame_count >= MAX_FRAMES: return
         self.snap_full()
         cur = self._cur
-        self._insert_frame(cur + 1, lambda l: bytearray(l.frames[cur]))
+        self._insert_frame(cur + 1, lambda l: bytearray(l.frames[cur]), self.hold(cur))
 
     def delete_frame(self):
         if self.frame_count <= 1:
             self._status(tr("No se puede borrar el único fotograma")); return
         self.snap_full()
         for l in self.layers: l.frames.pop(self._cur)
+        if self._cur < len(self.holds): self.holds.pop(self._cur)
         self._cur = min(self._cur, self.frame_count - 1)
         self._reset_caches()
         self.queue_draw(); self._notify(layers=True)
@@ -515,6 +538,8 @@ class PixelCanvas(Gtk.DrawingArea):
         self.snap_full()
         for l in self.layers:
             l.frames[self._cur], l.frames[j] = l.frames[j], l.frames[self._cur]
+        self.holds = [self.hold(i) for i in range(self.frame_count)]
+        self.holds[self._cur], self.holds[j] = self.holds[j], self.holds[self._cur]
         self._cur = j
         self._reset_caches()
         self.queue_draw(); self._notify(layers=True)
@@ -555,13 +580,13 @@ class PixelCanvas(Gtk.DrawingArea):
         self.cw, self.ch = w, h
         self.layers = [Layer(tr("Capa 1"), 1, w * h * 4)]
         self._layer = 0; self._cur = 0
-        self._undo.clear(); self._redo.clear()
+        self._undo.clear(); self._redo.clear(); self.holds = []
         self.sel = None; self._sel_path = None
         self._reset_caches()
         self._auto_fit = True
         self.queue_draw(); self._notify(layers=True)
 
-    def load_from_dir(self, frames_dir, max_dim=128):
+    def load_from_dir(self, frames_dir, max_dim=512):
         files = sorted(frames_dir.glob("frame_*.png"))[:MAX_FRAMES]
         if not files: return False
         first = Image.open(files[0]).convert("RGBA")
@@ -576,7 +601,7 @@ class PixelCanvas(Gtk.DrawingArea):
             if im.size != (w, h): im = im.resize((w, h), Image.NEAREST)
             lay.frames.append(bytearray(im.tobytes()))
         self.layers = [lay]; self._layer = 0; self._cur = 0
-        self._undo.clear(); self._redo.clear()
+        self._undo.clear(); self._redo.clear(); self.holds = []
         self.sel = None; self._sel_path = None
         self._reset_caches(); self._auto_fit = True
         self.queue_draw(); self._notify(layers=True)
@@ -599,7 +624,12 @@ class PixelCanvas(Gtk.DrawingArea):
             layers.append(lay)
         self.layers = layers
         self._layer = len(layers) - 1; self._cur = 0
-        self._undo.clear(); self._redo.clear()
+        self._undo.clear(); self._redo.clear(); self.holds = []
+        ms = [max(10, d) for d in spr.durations[:nfr]]
+        if ms:
+            step = math.gcd(*ms)
+            step = step if step >= 40 else min(ms)          # el paso común, si no obliga a ir a mil por hora
+            self.holds = [max(1, min(MAX_HOLD, round(d / step))) for d in ms]
         self.sel = None; self._sel_path = None
         self._reset_caches(); self._auto_fit = True
         self.queue_draw(); self._notify(layers=True)
@@ -612,15 +642,77 @@ class PixelCanvas(Gtk.DrawingArea):
             al = AseLayer(l.name, l.visible, l.opacity)
             al.frames = [bytes(f) for f in l.frames]
             spr.layers.append(al)
-        spr.durations = [frame_ms] * self.frame_count
+        spr.durations = [frame_ms * self.hold(i) for i in range(self.frame_count)]
         return spr
 
     def import_image(self, path, pixelate=True):
-        resample = Image.NEAREST if pixelate else Image.LANCZOS
-        im = Image.open(path).convert("RGBA").resize((self.cw, self.ch), resample)
+        """La imagen entera y sin deformar, centrada y al tamaño del lienzo."""
+        if self._locked(): return
+        im = Image.open(path).convert("RGBA")
+        k = min(self.cw / im.width, self.ch / im.height)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.NEAREST if pixelate else Image.LANCZOS)
+        full = Image.new("RGBA", (self.cw, self.ch), (0, 0, 0, 0))
+        full.paste(im, ((self.cw - im.width) // 2, (self.ch - im.height) // 2))
         self.snap_undo()
-        self.cel()[:] = im.tobytes()
+        self.cel()[:] = full.tobytes()
         self._mark_dirty(); self.queue_draw()
+
+    def paste_image(self, im):
+        """Una imagen copiada en otra aplicación (reducida si no cabe)."""
+        from .color_tools import shrink_to
+        a = np.array(shrink_to(im, self.cw, self.ch, False))
+        h, w = a.shape[:2]
+        self._clip = (a, np.ones((h, w), dtype=bool), (self.cw - w) // 2, (self.ch - h) // 2)
+        self.paste_selection()
+
+    def load_images(self, images, max_dim=512):
+        """Abre una lista de imágenes iguales (una hoja cortada) como fotogramas. Se puede deshacer."""
+        from .color_tools import shrink_to
+        images = [shrink_to(im, max_dim, max_dim, False) for im in images[:MAX_FRAMES]]
+        self.snap_full()
+        self.cw, self.ch = images[0].size
+        lay = Layer(tr("Capa 1"), 0, 0)
+        lay.frames = [bytearray(im.tobytes()) for im in images]
+        self.holds = []
+        self.layers = [lay]; self._layer = 0; self._cur = 0
+        self.sel = None; self._sel_path = None
+        self._reset_caches(); self._auto_fit = True
+        self.queue_draw(); self._notify(layers=True)
+
+    # ── colores (ver editors/color_tools.py) ─────────────────────────────────
+    _preview = None
+
+    def _recolored(self, arr, fn):
+        new = fn(arr.copy())
+        return new if self.sel is None else np.where(self.sel[..., None], new, arr)
+
+    def preview_colors(self, fn):
+        """Enseña cómo quedaría el fotograma con fn, sin cambiarlo; None: como estaba."""
+        if self._preview:
+            li, fi, data = self._preview
+            self.layers[li].frames[fi][:] = data
+            self._dirty.add((li, fi))
+            self._preview = None
+        if fn and not self.layer.locked:
+            self._preview = (self._layer, self._cur, bytes(self.cel()))
+            self._set_arr(self._recolored(self._arr(), fn))
+        self.queue_draw()
+
+    def recolor(self, fn, every=False):
+        """fn(arr)→arr en el fotograma (o en todos), dentro de la selección si la hay."""
+        if every:
+            self.snap_full()
+            for li, l in enumerate(self.layers):
+                if not l.locked:
+                    for fi in range(self.frame_count): self._set_arr(self._recolored(self._arr(li, fi), fn), li, fi)
+        else:
+            if self._locked(): return
+            self.snap_undo()
+            self._set_arr(self._recolored(self._arr(), fn))
+        self.queue_draw(); self._notify()
+
+    def all_arrays(self):
+        return [self._arr(li, fi) for li in range(len(self.layers)) for fi in range(self.frame_count)]
 
     def _map_all(self, fn, new_size=None):
         """Aplica fn(arr)->arr a todos los cels (para transformaciones del sprite)."""
@@ -816,6 +908,34 @@ class PixelCanvas(Gtk.DrawingArea):
         if self.sel is not None: ring &= self.sel
         arr[ring] = np.array(self.color, dtype=np.uint8)
         self._set_arr(arr); self.queue_draw(); self._notify()
+
+    # ── transformar (editors/transform.py) ───────────────────────────────────
+    def _tf_now(self):
+        return self.tool, self._layer, self._cur, id(self.sel), id(self._undo[-1]) if self._undo else 0
+
+    def _tf_begin(self):
+        if self._locked(): return None
+        had = self.sel
+        if had is None: self.set_selection(self._arr()[..., 3] > 0)
+        if self.sel is None:
+            self._status(tr("Aquí no hay nada que transformar")); return None
+        self.snap_undo(); self._begin_move()
+        mv, self._mv = self._mv, None
+        mv["base"][mv["sel"]] = 0
+        self._tf_keep = mv["base"], had
+        x1, y1, x2, y2 = mv["bb"]
+        return Transform(x2 - x1 + 1, y2 - y1 + 1, x1, y1, mv["img"], mv["m"], smooth=False)
+
+    def _tf_show(self, t):
+        img, m, x, y = t.render()
+        self._set_arr(paste_over(self._tf_keep[0], img, x, y))
+        self.set_selection(place_mask(m, x, y, self.cw, self.ch))
+
+    def _tf_undo(self, ok):
+        had = self._tf_keep[1]
+        if not ok: self._swap(self._undo, [])
+        if not ok or had is None: self.set_selection(had)
+        self._notify()
 
     # ── mover (selección o cel completo) ─────────────────────────────────────
     def _begin_move(self):
@@ -1123,6 +1243,8 @@ class PixelCanvas(Gtk.DrawingArea):
         self._drag_start = (sx, sy)
         cx, cy = self._s2c(sx, sy)
         tool = "pick" if (alt and self.tool not in ("marquee", "lasso", "wand")) else self.tool
+        if btn == 1 and self.transforming:
+            self._tool_now = "transform"; self._tf_press(*self._s2f(sx, sy), self.zoom); return
         self._tool_now = tool
         self._sc, self._sc2 = ((self.color2, self.color) if btn == 3
                                else (self.color, self.color2))
@@ -1192,6 +1314,8 @@ class PixelCanvas(Gtk.DrawingArea):
         mods = g.get_current_event_state()
         shift = bool(mods & Gdk.ModifierType.SHIFT_MASK)
 
+        if tool == "transform":
+            self._tf_drag(*self._s2f(self._drag_start[0] + dx, self._drag_start[1] + dy), shift); return
         if tool == "marquee":
             x0, y0 = self._drag_c0
             m = np.zeros((self.ch, self.cw), dtype=bool)
@@ -1382,7 +1506,8 @@ class PixelCanvas(Gtk.DrawingArea):
             cr.stroke(); cr.restore()
         self._draw_symmetry(cr, z)
         self._draw_selection(cr, z)
-        self._draw_cursor(cr, z)
+        if self.transforming: self._tf.draw(cr, lambda x, y: (x * z, y * z))
+        else: self._draw_cursor(cr, z)
         cr.restore()
 
     def _draw_symmetry(self, cr, z):

@@ -114,7 +114,7 @@ class KeyboardDialog(Gtk.Window):
         from PIL import Image
         base = self.app.library.frames_dir(self.anim["id"])
         im = None
-        for sub in ("", "default", "mouse", "paw"):
+        for sub in ("", "default", "mousepad", "keyboard", "mouse", "paw"):
             folder = base / sub if sub else base
             files = sorted(folder.glob("frame_*.png"))
             if not files:

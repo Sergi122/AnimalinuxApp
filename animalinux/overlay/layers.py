@@ -4,9 +4,13 @@ Capas que la app dibuja ENCIMA del cuadro de una mascota Contador con teclado
 mouse. Todo en fracciones del cuadro, así vale a cualquier escala.
 
   ("tex", textura, dx, dy)                 una capa del mismo lienzo, desplazada
+  ("box", textura, x0, y0, x1, y1)         una imagen pequeña en su sitio
+  ("arm", brazo, p0, c, p1)                el brazo, de un trazo (en píxeles del
+                                           dibujo: ver Counter._arm_setup)
   ("glow", (r, g, b, a), x0, y0, x1, y1)   una tecla encendida (caja redondeada)
   ("ring", (r, g, b, a), x0, y0, x1, y1)   su contorno, ENCIMA de la pata: así
                                            se ve qué tecla es aunque la tape
+  ("light", (r, g, b, a), x0, y0, x1, y1)  un botón redondo encendido, con halo
   ("trail", (r, g, b), ancho, puntos)      el trazo de la pluma en la tableta:
                                            puntos = [(x, y, opacidad, ancho×)]
 """
@@ -21,16 +25,14 @@ def draw(snapshot, layers, width, height):
         return
     for item in layers:
         if item[0] == "glow":
+            _k, col, x0, y0, x1, y1 = item
+            _patch(snapshot, col, x0 * width, y0 * height, x1 * width, y1 * height, 0.25)
+        elif item[0] == "light":
             _k, (r, g, b, a), x0, y0, x1, y1 = item
-            rect = Graphene.Rect().init(x0 * width, y0 * height,
-                                        max(1.0, (x1 - x0) * width), max(1.0, (y1 - y0) * height))
-            rr = Gsk.RoundedRect()
-            rr.init_from_rect(rect, min(rect.get_width(), rect.get_height()) * 0.25)
-            snapshot.push_rounded_clip(rr)
-            col = Gdk.RGBA()
-            col.red, col.green, col.blue, col.alpha = r, g, b, a
-            snapshot.append_color(col, rect)
-            snapshot.pop()
+            t = (y1 - y0) * height * 0.3
+            for grow, alpha in ((t, a * 0.35), (0.0, a)):
+                _patch(snapshot, (r, g, b, alpha), x0 * width - grow, y0 * height - grow,
+                       x1 * width + grow, y1 * height + grow, 0.5)
         elif item[0] == "ring":
             _k, (r, g, b, a), x0, y0, x1, y1 = item
             col = Gdk.RGBA()
@@ -42,12 +44,59 @@ def draw(snapshot, layers, width, height):
                 snapshot.append_color(col, Graphene.Rect().init(rx, ry, rw, rh))
         elif item[0] == "trail" and len(item[3]) > 1:
             _trail(snapshot, item, width, height)
+        elif item[0] == "arm":
+            _arm(snapshot, item, width, height)
+        elif item[0] == "box" and item[1] is not None:
+            _k, tex, x0, y0, x1, y1 = item
+            snapshot.save()
+            snapshot.translate(Graphene.Point().init(x0 * width, y0 * height))
+            tex.snapshot(snapshot, (x1 - x0) * width, (y1 - y0) * height)
+            snapshot.restore()
         elif item[0] == "tex" and item[1] is not None:
             _k, tex, dx, dy = item
             snapshot.save()
             snapshot.translate(Graphene.Point().init(dx * width, dy * height))
             tex.snapshot(snapshot, width, height)
             snapshot.restore()
+
+
+def _patch(snapshot, color, x0, y0, x1, y1, corner):
+    """Un parche de color de esquinas redondas (corner: fracción del lado corto)."""
+    rect = Graphene.Rect().init(x0, y0, max(1.0, x1 - x0), max(1.0, y1 - y0))
+    rr = Gsk.RoundedRect()
+    rr.init_from_rect(rect, min(rect.get_width(), rect.get_height()) * corner)
+    snapshot.push_rounded_clip(rr)
+    col = Gdk.RGBA()
+    col.red, col.green, col.blue, col.alpha = color
+    snapshot.append_color(col, rect)
+    snapshot.pop()
+
+
+def _arm(snapshot, item, width, height):
+    """Un brazo de bordes limpios. Los extremos van rectos y sin contorno: el
+    hombro se funde con el cuerpo, del mismo color, y la mano tapa la muñeca."""
+    _k, a, p0, c, p1 = item
+    (w, h), ww, o = a["size"], a["w"], a["line_w"]
+    r = ww / 2 + o + 1
+    xs, ys = [p[0] for p in (p0, c, p1)], [p[1] for p in (p0, c, p1)]
+    kx, ky = width / w, height / h
+    x0, y0, x1, y1 = min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r
+    cr = snapshot.append_cairo(Graphene.Rect().init(x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky))
+    cr.scale(kx, ky)
+
+    def stroke(col, width_, ox=0.0, oy=0.0, before=0.0):
+        cr.set_source_rgb(*(v / 255 for v in col[:3]))
+        cr.set_line_width(width_)
+        k = before / (((c[0] - p0[0]) ** 2 + (c[1] - p0[1]) ** 2) ** 0.5 or 1)
+        cr.move_to(p0[0] - (c[0] - p0[0]) * k + ox, p0[1] - (c[1] - p0[1]) * k + oy)
+        cr.line_to(p0[0] + ox, p0[1] + oy)
+        cr.curve_to(*(v for p in (p0, p1) for v in (p[0] + (c[0] - p[0]) * 2 / 3 + ox, p[1] + (c[1] - p[1]) * 2 / 3 + oy)),
+                    p1[0] + ox, p1[1] + oy)
+        cr.stroke()
+    stroke(a["line"], ww + 2 * o)
+    stroke(a["shade"] or a["fill"], ww)
+    if a["shade"]:
+        stroke(a["fill"], ww * 0.8, -ww * 0.08, -ww * 0.09, 4)     # la luz empieza antes: se funde con el cuerpo
 
 
 def _trail(snapshot, item, width, height):

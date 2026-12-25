@@ -2,7 +2,7 @@
 
 # Editor de animación — Guía rápida
 
-Ábrelo con **Nueva animación con vida → Dibujo libre**, o con **Editar** en una mascota que ya tengas.
+Ábrelo con **Crear → Con vida → Dibujarla a mano alzada**, o desde la ficha de una mascota (**Mis mascotas** → la mascota → **Dibujo → A mano alzada**).
 Está inspirado en **Toon Boom Harmony**: caja de herramientas, vista con pestañas
 Dibujo/Cámara, paneles a la derecha y una línea de tiempo con hoja de exposición.
 
@@ -32,6 +32,8 @@ Dibujo/Cámara, paneles a la derecha y una línea de tiempo con hoja de exposici
 | **Cámara** | Claves de traslación, escala y rotación con interpolación; se aplica al exportar y al guardar la pose |
 | **Reproducción** | Bucle, inicio/fin del rango, FPS, audio (con `mpv`) |
 | **Dibujo asistido** | Suavizado, presión de tableta, simetría H/V, vista espejo, cuadrícula, zona segura |
+| **Color** | Reemplazar un color, tono/saturación/brillo viendo el resultado, invertir; paleta con los colores del dibujo, abrir y guardar paletas (GIMP, Lospec, JASC, Paint.NET) |
+| **Intercambio** | Importar y exportar hojas de sprites; copiar y pegar imágenes con otras aplicaciones |
 | **Archivos** | Proyectos `.alproj` (abre los antiguos), GIF, MP4 (con audio si hay `ffmpeg`), secuencia PNG, guardar pose, importar imagen o secuencia |
 
 No incluye la vista de nodos ni el rigging de recortes de Harmony.
@@ -53,3 +55,6 @@ No incluye la vista de nodos ni el rigging de recortes de Harmony.
 | `Alt+O` · `Shift+L` | Papel cebolla · mesa de luz |
 | `Ctrl+Z` / `Ctrl+Y` | Deshacer / rehacer |
 | `Ctrl+S` · `Ctrl+Shift+S` | Guardar pose · guardar proyecto |
+| `Ctrl+T` | **Transformar**: girar, escalar y mover con tiradores la selección o el dibujo (también en capas vectoriales); `Enter` aplica, `Esc` cancela |
+
+**Editar → Insertar texto…** escribe con cualquier letra de tu equipo. Si la app se cierra de golpe, el editor te ofrece **recuperar** el dibujo la próxima vez.

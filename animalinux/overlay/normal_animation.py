@@ -69,6 +69,8 @@ class ScaledPaintable(GObject.GObject, Gdk.Paintable):
             self.invalidate_contents()
 
     def set_texture(self, tex):
+        if tex is self._tex:
+            return
         self._tex = tex
         if tex is not None:
             self._bw = tex.get_intrinsic_width()
@@ -212,6 +214,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         self._behavior_id = None
         self._tick_id = None
         self._paused = False
+        self._ptr_local = None        # último sitio del puntero dentro de la ventanita
+        self._ptr_old = None          # ver _stale_motion
         self._dragging = False
         self._grabbing = False   # True mientras sigue el cursor (modo grab)
 
@@ -259,6 +263,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         from ..backends.linux import hyprcursor as _hc
         self._poll_ok = _hc._PATH is not None and cursor_pos() is not None
         self._cursor_task = None
+        self._region_key = None      # última zona clicable enviada
         self._surf_w = self._surf_h = 0
         self._ox = self._oy = 0
         self._pad = 0
@@ -272,7 +277,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             LayerShell.set_margin(self, edge, 0)
         # zona exclusiva -1 → los márgenes se miden desde el borde real del
         # monitor (ignora las áreas reservadas por barras)
-        LayerShell.set_exclusive_zone(self, -1)
+        from ..backends.linux import workarea
+        LayerShell.set_exclusive_zone(self, workarea.own_zone())
         LayerShell.set_keyboard_mode(self, LayerShell.KeyboardMode.NONE)
 
         self._load_poses()
@@ -320,6 +326,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         self._set_position(anim.get("x", 100), anim.get("y", 100))
         # refrescar la región de input al mapear/redibujar (evita bloquear clics)
         self.connect("map", self._on_map)
+        self.connect("close-request", self._on_closed)
 
         _apply_transparency(self.get_display() or Gdk.Display.get_default())
 
@@ -403,10 +410,42 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         surf = self.get_surface()
         if surf is not None:
             surf.connect("layout", self._on_surface_layout)
+            surf.connect("enter-monitor", lambda *_: GLib.idle_add(self._on_monitor))
+        self._region_key = None          # superficie nueva: hay que volver a mandarla
         self._update_input_region()
 
+    def _on_monitor(self):
+        """Ya se sabe en qué monitor la puso el compositor."""
+        first, self._mon_known = not self._mon_known, True
+        self._update_screen_size()
+        if first and self.mode not in ("life", "toy") and not self._dragging:
+            self._set_position(self.anim.get("x", 100), self.anim.get("y", 100))
+            self._back_inside()
+        return False
+
+    def _on_closed(self, *_):
+        """El compositor cerró su ventana: se desconectó (o se apagó) el
+        monitor donde estaba. Vuelve en cuanto haya otro."""
+        self.set_visible(False)
+        self._mon_known = False
+        GLib.timeout_add(900, self._come_back)
+        return True
+
+    def _come_back(self):
+        if self._app.manager.mascots.get(self.anim["id"]) is not self and self._app.manager.toys.get(self.anim["id"]) is not self:
+            return False                       # mientras tanto se quitó
+        if not self.get_display().get_monitors().get_n_items():
+            return True
+        self._update_screen_size()
+        if not self._app.manager.hidden:
+            self.set_visible(True)
+        return False
+
     def _on_surface_layout(self, surf, w, h):
-        self._surf_w, self._surf_h = w, h
+        # llega en CADA cuadro: solo hay que rehacer la zona si cambió el tamaño
+        if (w, h) != (self._surf_w, self._surf_h):
+            self._surf_w, self._surf_h = w, h
+            self._region_key = None
         self._apply_input_region()
 
     def _full_ready(self):
@@ -440,9 +479,11 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             self.set_size_request(*size)
             self.set_default_size(*size)
         pos = (self._x - ox, self._y - oy)
-        if pos != self._win_pos:
-            self._win_pos = pos
+        old = self._win_pos or (None, None)
+        self._win_pos = pos
+        if pos[0] != old[0]:
             LayerShell.set_margin(self, LayerShell.Edge.LEFT, pos[0])
+        if pos[1] != old[1]:
             LayerShell.set_margin(self, LayerShell.Edge.TOP, pos[1])
 
     def _sync_surface(self):
@@ -452,6 +493,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if want_full == self._full:
             return
         self._full = want_full
+        self._ptr_old = (*self._ptr_local, GLib.get_monotonic_time()) if want_full and self._ptr_local else None
         E = LayerShell.Edge
         if want_full:
             for e in (E.RIGHT, E.BOTTOM):
@@ -481,18 +523,20 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         surf = self.get_surface()
         if surf is None:
             return
+        if self._full and self._grabbing:
+            box = (0, 0, self._screen_w, self._screen_h)
+        elif self._full:
+            box = (self._x, self._y, self._cat_w, self._cat_h)
+        else:
+            box = (self._ox, self._oy, self._cat_w, self._cat_h)
+        # mandarla obliga a GTK a hacer otro cuadro, que vuelve a pasar por aquí:
+        # sin esta comprobación cada mascota se redibujaba 60 veces por segundo
+        if box == self._region_key:
+            return
         try:
             import cairo
-            if self._full and self._grabbing:
-                reg = cairo.Region(cairo.RectangleInt(
-                    0, 0, self._screen_w, self._screen_h))
-            elif self._full:
-                reg = cairo.Region(cairo.RectangleInt(
-                    self._x, self._y, self._cat_w, self._cat_h))
-            else:
-                reg = cairo.Region(cairo.RectangleInt(
-                    self._ox, self._oy, self._cat_w, self._cat_h))
-            surf.set_input_region(reg)
+            surf.set_input_region(cairo.Region(cairo.RectangleInt(*box)))
+            self._region_key = box
         except Exception:  # noqa: BLE001
             pass
 
@@ -506,6 +550,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         # compacta; el sprite arranca en (_ox,_oy) dentro de ella)
         self._drag_grab = (sx - self._ox, sy - self._oy) if not self._full \
             else (sx - self._x, sy - self._y)
+        if not self._full:
+            self._ptr_local = (sx, sy)
         self._dragging = True
         self._drag_origin = (self._x, self._y)
         self._toss_vx = 0.0
@@ -605,12 +651,27 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         self._drag_vx = 0.0
         self._drag_vy = 0.0
 
+    def _stale_motion(self, mx, my):
+        """Al pasar de la ventanita a la pantalla entera, GTK repite el último
+        movimiento con las coordenadas de ANTES: sin descartarlo, la mascota
+        daba un salto a la esquina al cogerla (KDE, Sway)."""
+        if self._ptr_old is None:
+            return False
+        ox, oy, t = self._ptr_old
+        if GLib.get_monotonic_time() - t < 700_000 and abs(mx - ox) < 2 and abs(my - oy) < 2:
+            return True
+        self._ptr_old = None
+        return False
+
     def _on_grab_motion(self, ctrl, mx, my):
+        if self._full and self._stale_motion(mx, my):
+            return
         if self._dragging:
             if self._full_ready():
                 self._drag_follow(mx, my)
             return
         if not self._full:
+            self._ptr_local = (mx, my)
             # superficie compacta: el puntero llega en coords de la superficie
             self._last_cursor_x = mx + self._x - self._ox
             return
@@ -673,37 +734,38 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if kwin.active():
             ins = workarea.sane(kwin.bridge().insets(*mon), *mon[2:])
         else:
-            ins = workarea.wayland_insets(self._gdk_monitor(), *mon,
-                                          on_done=self._apply_insets)
+            ins = workarea.wayland_insets(*mon)
         self._apply_insets(ins)
 
-    def _gdk_monitor(self):
-        try:
-            display = self.get_display() or Gdk.Display.get_default()
-            surf = self.get_surface()
-            if surf is not None:
-                return display.get_monitor_at_surface(surf)
-            mons = display.get_monitors()
-            return mons.get_item(0) if mons.get_n_items() else None
-        except Exception:  # noqa: BLE001
-            return None
+    _mon_known = False
 
     def _update_screen_size(self):
+        """Tamaño y sitio del monitor donde está DE VERDAD. Hasta que el
+        compositor lo diga (enter-monitor) se usa una medida que quepa en
+        todos: con la de otro más alto, la mascota saldría por debajo de la
+        pantalla, y una ventana que no se ve nunca recibe ese aviso."""
+        from ..backends.linux import workarea
         try:
             display = self.get_display() or Gdk.Display.get_default()
-            mon = None
             surf = self.get_surface()
-            if surf is not None and hasattr(display, "get_monitor_at_surface"):
-                mon = display.get_monitor_at_surface(surf)
-            mons = display.get_monitors()
-            if mon is None and mons.get_n_items() > 0:
-                mon = mons.get_item(0)
+            mon = display.get_monitor_at_surface(surf) if surf is not None else None
+            mons = list(display.get_monitors())
+            if mon is None and mons:
+                geos = [m.get_geometry() for m in mons]
+                self._screen_w = min(g.width for g in geos)
+                self._screen_h = min(g.height for g in geos)
+                self._mon_x, self._mon_y = geos[0].x, geos[0].y
+                if len(mons) == 1:
+                    mon = mons[0]
             if mon is not None:
                 geo = mon.get_geometry()
                 self._screen_w, self._screen_h = geo.width, geo.height
                 # offset del monitor: las ventanas de hyprctl vienen en coords
                 # GLOBALES; restando esto se pasan a coords locales del monitor.
                 self._mon_x, self._mon_y = geo.x, geo.y
+                if workarea.asks_nobody():
+                    free = workarea.FreeArea.size(mon, self._app.manager.screens_changed)
+                    self._screen_w, self._screen_h = free or (geo.width, geo.height)
         except Exception:  # noqa: BLE001
             pass
         self.refresh_floor_gap()
@@ -716,7 +778,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if self._paused:
             return
         fps = max(1, int(self.anim.get("fps", 12)))
-        self._anim_id = Clock.get().every(1000.0 / fps, self._anim_tick)
+        self._anim_id = Clock.get().every(1000.0 / fps, self._anim_tick,
+                                          tol_ms=min(15, 120 / fps))
 
     def _anim_tick(self):
         frames = self._frames_for(self._pose)
@@ -728,7 +791,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         # fijo), así los pies no "patinan". _walk_phase lo alimenta el behavior
         # tick (px/zancada). Para el resto de poses, avance normal por tiempo.
         if self.mode == "life" and self._pose == "walk" and self._state == "walk":
-            self._index = int(self._walk_phase) % len(frames)
+            self._index = self._walk_frame(len(frames))
         else:
             # «loop_from»: la pose tiene una INTRO que se ve una sola vez (ej. acostarse
             # antes de dormir); al terminar vuelve al cuadro indicado, no al 0.
@@ -829,4 +892,10 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             Clock.get().cancel(self._anim_id)
             self._anim_id = None
         self._stop_behavior_clock()
+        if self._cursor_task is not None:      # se cerró mientras la arrastrabas
+            Clock.get().cancel(self._cursor_task)
+            self._cursor_task = None
+        if getattr(self, "_rebake_id", 0):
+            GLib.source_remove(self._rebake_id)
+            self._rebake_id = 0
         self.destroy()

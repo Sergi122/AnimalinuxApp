@@ -2,7 +2,7 @@
 
 # Pixel editor — quick guide
 
-Open it with **New living animation → Pixel art**, or with **Edit** on a pet you already have.
+Open it with **Create → Living → Draw it in pixels**, or from a pet's own page (**My pets** → the pet → **Drawing → In pixels**).
 It follows the layout, tools and shortcuts of **Aseprite**.
 
 ## Layout
@@ -28,6 +28,8 @@ It follows the layout, tools and shortcuts of **Aseprite**.
 | **Layers** | Several layers with eye, lock and opacity; duplicate, move up/down, merge down |
 | **Animation** | Frames per layer, previous/next onion skin, playback, FPS, preview |
 | **Sprite** | Canvas size, resize, crop, flip and rotate, automatic outline |
+| **Color** | Replace a color, hue/saturation/brightness with live preview, invert, reduce colors; palette from the drawing, open and save palettes (GIMP, Lospec, JASC, Paint.NET) |
+| **Exchange** | Import and export sprite sheets; copy and paste images with other apps |
 | **View** | Wheel zooms toward the cursor, Space or middle button pans, pixel grid and custom grid |
 
 When you save the pose, layers are flattened into one image per frame.
@@ -49,9 +51,13 @@ When you save the pose, layers are flattened into one image per frame.
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
 | `Ctrl+A` `Ctrl+D` `Ctrl+C/X/V` | Select all · deselect · copy/cut/paste |
 | `Del` · `Ctrl+arrows` | Delete selection · move 1 px |
+| `Ctrl+T` | **Transform**: rotate, scale and move the selection (or everything) with handles; `Shift` keeps proportions or turns in 15° steps; `Enter` applies, `Esc` cancels |
+| `Alt+↑` / `Alt+↓` | Make this frame **last longer / less** (the timeline shows ×2, ×3…) |
 | `Alt+N` · `Shift+N` | New frame · new layer |
 | `←` `→` · `Enter` | Previous/next frame · play |
 | `Ctrl+S` | Save pose |
+
+**Edit → Insert text…** writes with any font on your computer, with hard pixel edges. If the app closes unexpectedly, the editor offers to **recover** your drawing next time.
 
 ## Saving
 

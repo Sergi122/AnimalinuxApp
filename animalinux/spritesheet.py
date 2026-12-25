@@ -79,7 +79,6 @@ def import_spritesheet(library, path, cols=0, rows=1, fps=8, name=None):
             canvas.alpha_composite(f, ((w - f.size[0]) // 2, h - f.size[1]))
             f = canvas
         f.save(fd / f"frame_{i:04d}.png")
-    importer.ensure_flipped(fd)
 
     library.add(aid, name or Path(path).stem, len(frames), w, h)
     library.update(aid, fps=fps)

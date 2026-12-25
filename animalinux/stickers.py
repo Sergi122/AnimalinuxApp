@@ -135,7 +135,7 @@ def _webp(frames, fps, max_kb):
             fr = frames[::step]
             buf = io.BytesIO()
             fr[0].save(buf, format="WEBP", save_all=True, append_images=fr[1:],
-                       duration=dur * step, loop=0, quality=q, method=6)
+                       duration=dur * step, loop=0, quality=q, method=4)
             if _fits(buf.getvalue(), max_kb):
                 return buf.getvalue()
     raise StickerError(N_("No se pudo dejar el sticker bajo el límite de tamaño."))

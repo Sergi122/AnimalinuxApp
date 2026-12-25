@@ -8,6 +8,7 @@ Vista de trabajo del editor de animación (estilo Toon Boom Harmony).
     elipse, polilínea, lazo, mano, zoom y cámara.
   * Capas raster (píxeles) y vectoriales (trazos editables).
 """
+import copy
 import math
 
 import gi
@@ -20,6 +21,7 @@ from PIL import Image
 
 from ..i18n import tr
 from . import anim_engine as ae
+from .transform import Transform, TransformMixin, paste_over, place_mask
 
 ZOOM_MIN, ZOOM_MAX = 0.05, 32.0
 VIEW_BG = (0.50, 0.50, 0.50)
@@ -72,7 +74,7 @@ def sel_segments(mask):
     return segs
 
 
-class AnimCanvas(Gtk.DrawingArea):
+class AnimCanvas(TransformMixin, Gtk.DrawingArea):
     def __init__(self, scene=None):
         super().__init__()
         self.scene = scene or ae.Scene(512, 512)
@@ -390,6 +392,8 @@ class AnimCanvas(Gtk.DrawingArea):
         self._tool_now = tool
         self._drawing = True
         self._created = False
+        if btn == 1 and self.mode == "draw" and self.transforming:
+            self._tool_now = "transform"; self._tf_press(cx, cy, self._z); return
         if tool == "zoom":
             self.zoom_at(1 / 1.5 if (btn == 3 or alt) else 1.5, sx, sy); self._drawing = False; return
         if tool == "dropper":
@@ -422,7 +426,9 @@ class AnimCanvas(Gtk.DrawingArea):
         sx, sy = self._start[0] + dx, self._start[1] + dy
         cx, cy = self._s2c(sx, sy)
         tool = self._tool_now
-        if tool in ("brush", "pencil", "smudge") and self._painters:
+        if tool == "transform":
+            self._tf_drag(cx, cy, self._shift_now())
+        elif tool in ("brush", "pencil", "smudge") and self._painters:
             self._stroke_move(cx, cy)
         elif tool == "eraser":
             self._eraser_move(cx, cy)
@@ -816,6 +822,54 @@ class AnimCanvas(Gtk.DrawingArea):
         if self.layer.kind != "raster": return
         self._set_sel(~self.sel if self.sel is not None else np.ones((self.scene.h, self.scene.w), bool))
 
+    # transformar (editors/transform.py) ---------------------------------------
+    def _tf_now(self):
+        u = self.scene._undo
+        return self.tool, self.li, self.cur, id(self.sel), tuple(sorted(self.vsel)), id(u[-1]) if u else 0
+
+    def _tf_begin(self):
+        old = self._cur_drawing()
+        if self._blocked(): return None
+        had = self.sel, set(self.vsel)
+        if old is not None and old.kind == "vector":
+            if not self.vsel: self.vsel = set(range(len(old.strokes)))
+        elif old is not None and self.sel is None: self._set_sel(old.arr[..., 3] > 0)
+        if old is None or not (self.vsel if old.kind == "vector" else self.sel is not None):
+            self._status(tr("Aquí no hay nada que transformar")); return None
+        # se trabaja en una copia: así deshacer devuelve el dibujo de antes, entero
+        self.scene.snap()
+        d, l = old.copy(), self.layer
+        l.drawings = [d if x is old else x for x in l.drawings]
+        if d.kind == "vector":
+            self._tf_keep = d, copy.deepcopy(d.strokes), had
+            xs, ys = zip(*((p[0], p[1]) for i in self.vsel for p in d.strokes[i]["pts"]))
+            return Transform(max(1, max(xs) - min(xs)), max(1, max(ys) - min(ys)), min(xs), min(ys))
+        self._begin_move(d)
+        mv, self._mv = self._mv, None
+        mv["base"][mv["sel"]] = 0
+        self._tf_keep = d, mv["base"], had
+        x0, y0, x1, y1 = mv["bb"]
+        return Transform(x1 - x0 + 1, y1 - y0 + 1, x0, y0, mv["img"], mv["m"])
+
+    def _tf_show(self, t):
+        d, base, _ = self._tf_keep
+        if d.kind == "vector":
+            for i in self.vsel:
+                s, b = d.strokes[i], base[i]
+                s["pts"] = [(*t.map(p[0], p[1]), *p[2:]) for p in b["pts"]]
+                s["width"] = b["width"] * math.sqrt(abs(t.sx * t.sy))
+            d.touch(); return
+        img, m, x, y = t.render()
+        d.arr[:] = paste_over(base, img, x, y); d.refresh(0, 0, d.w, d.h)
+        self._set_sel(place_mask(m, x, y, d.w, d.h))
+
+    def _tf_undo(self, ok):
+        sel, vsel = self._tf_keep[2]
+        if not ok: self.undo(); self.scene._redo.clear()
+        if not ok or sel is None: self._set_sel(sel)
+        if not ok or not vsel: self.vsel = vsel
+        self._changed()
+
     def _commit_move(self):
         self._mv = None
 
@@ -894,6 +948,56 @@ class AnimCanvas(Gtk.DrawingArea):
         self._changed(created)
         if self.on_tool: self.on_tool("select")
 
+    def paste_image(self, im):
+        """Una imagen copiada en otra aplicación (reducida si no cabe)."""
+        from .color_tools import shrink_to
+        if self.layer.kind != "raster": self._status(tr("Solo para capas de dibujo")); return
+        a = np.array(shrink_to(im, self.scene.w, self.scene.h, True)); h, w = a.shape[:2]
+        self._clip = (a, np.ones((h, w), bool), (self.scene.w - w) // 2, (self.scene.h - h) // 2)
+        self.paste_selection()
+
+    # ── colores (ver editors/color_tools.py) ─────────────────────────────────
+    _preview = None
+
+    def _recolor(self, d, fn):
+        if d.kind == "raster":
+            new = fn(d.arr.copy())
+            d.arr[:] = new if self.sel is None else np.where(self.sel[..., None], new, d.arr)
+            d.refresh(0, 0, d.w, d.h)
+        else:
+            for i, s in enumerate(d.strokes):
+                if self.vsel and i not in self.vsel: continue
+                for k in ("color", "fill"):
+                    if s.get(k): s[k] = tuple(int(v) for v in fn(np.array([[s[k]]], np.uint8))[0, 0])
+            d.touch()
+        return d
+
+    def preview_colors(self, fn):
+        """Enseña cómo quedaría el dibujo con fn, sin cambiarlo; None: como estaba."""
+        if self._preview:
+            d, old = self._preview; self._preview = None
+            if d.kind == "raster": d.arr[:] = old; d.refresh(0, 0, d.w, d.h)
+            else: d.strokes = old; d.touch()
+        d = self._cur_drawing()
+        if fn and d is not None and not self.layer.locked:
+            self._preview = (d, d.arr.copy() if d.kind == "raster" else copy.deepcopy(d.strokes))
+            self._recolor(d, fn)
+        self.queue_draw()
+
+    def recolor(self, fn, every=False):
+        """fn(arr)→arr en el dibujo actual (o en todos), dentro de la selección si la hay."""
+        if every:
+            self.scene.snap()
+            for l in self.scene.layers:
+                if not l.locked: l.drawings = [self._recolor(d.copy(), fn) for d in l.drawings]
+            self._after_struct(); return
+        d = self._cur_drawing()
+        if d is None or self._blocked(): return
+        self.scene.begin_edit(d); self._recolor(d, fn); self.scene.end_edit(); self._changed()
+
+    def all_arrays(self):
+        return [d.rgba() for l in self.scene.layers for d in l.drawings]
+
     def flip_drawing(self, horizontal):
         d = self._cur_drawing()
         if d is None or self._blocked(): return
@@ -909,13 +1013,14 @@ class AnimCanvas(Gtk.DrawingArea):
         self.scene.end_edit(); self._changed()
 
     def rotate_drawing(self, deg):
-        """Gira el dibujo 90/180° (solo raster cuadrado o 180°)."""
+        """Gira el dibujo 90/180° sobre el centro de la escena."""
         d = self._cur_drawing()
         if d is None or self._blocked(): return
         if d.kind != "raster": self._status(tr("Solo para capas de dibujo")); return
-        if deg != 180 and d.w != d.h: self._status(tr("Girar 90° necesita una escena cuadrada")); return
         self.scene.begin_edit(d)
-        d.arr[:] = np.rot90(d.arr, {90: -1, -90: 1, 180: 2}[deg]).copy()
+        n = max(d.w, d.h); x, y = (n - d.w) // 2, (n - d.h) // 2      # si no es cuadrada, lo que se sale se recorta
+        sq = np.zeros((n, n, 4), np.uint8); sq[y:y + d.h, x:x + d.w] = d.arr
+        d.arr[:] = np.rot90(sq, {90: -1, -90: 1, 180: 2}[deg])[y:y + d.h, x:x + d.w].copy()
         d.refresh(0, 0, d.w, d.h); self.scene.end_edit(); self._changed()
 
     def nudge(self, dx, dy):
@@ -1055,7 +1160,7 @@ class AnimCanvas(Gtk.DrawingArea):
         im = Image.open(path).convert("RGBA")
         W, H = self.scene.w, self.scene.h
         s = min(W / im.width, H / im.height)
-        im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.LANCZOS)
+        im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.NEAREST if s >= 2 else Image.LANCZOS)
         canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         canvas.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
         if self.layer.kind != "raster":
@@ -1075,9 +1180,9 @@ class AnimCanvas(Gtk.DrawingArea):
         self.scene.ensure_frames(self.cur + len(files))
         l = self.scene.layers[li]
         for k, fp in enumerate(files):
-            im = Image.open(fp).convert("RGBA")
+            im = (fp if isinstance(fp, Image.Image) else Image.open(fp)).convert("RGBA")
             s = min(W / im.width, H / im.height)
-            im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.LANCZOS)
+            im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.NEAREST if s >= 2 else Image.LANCZOS)
             cv = Image.new("RGBA", (W, H), (0, 0, 0, 0)); cv.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
             l.drawings.append(ae.Drawing(W, H, "raster", np.asarray(cv).copy()))
             l.exposure[self.cur + k] = len(l.drawings) - 1
@@ -1197,7 +1302,8 @@ class AnimCanvas(Gtk.DrawingArea):
             for y in range(g, s.h, g): cr.move_to(0, y); cr.line_to(s.w, y)
             cr.stroke()
         cr.restore()
-        self._draw_cursor(cr)
+        if self.mode == "draw" and self.transforming: self._tf.draw(cr, self._c2s)
+        else: self._draw_cursor(cr)
 
     def _overlay_draw(self, cr):
         s = self.scene; z = self._z

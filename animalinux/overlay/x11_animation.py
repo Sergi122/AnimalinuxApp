@@ -67,6 +67,8 @@ class ScaledPaintable(GObject.GObject, Gdk.Paintable):
         self._layers = None    # capas de una Contador con teclado, ver layers.py
 
     def set_texture(self, tex):
+        if tex is self._tex:
+            return
         self._tex = tex
         if tex is not None:
             self._bw = tex.get_intrinsic_width()
@@ -274,7 +276,6 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         # exige mandarlo.
         self.connect("realize", lambda *_: _x11_hints.apply_ewmh_hints_early(self))
         self.connect("map", lambda *_: _x11_hints.apply_ewmh_hints_late(self))
-        self.connect("map", lambda *_: _x11_hints.install_focus_guard(self))
 
         self._load_poses()
         scale = anim.get("scale", 1.0)
@@ -322,7 +323,9 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         # posición inicial del sprite (márgenes de la picture)
         self._set_position(anim.get("x", 100), anim.get("y", 100))
         # refrescar la región de input al mapear/redibujar (evita bloquear clics)
-        self.connect("map", lambda *_: self._update_input_region())
+        self._region_key = None      # última zona clicable enviada
+        self.connect("map", self._on_map_region)
+        self.connect("map", lambda *_: self._update_screen_size())     # pudo cambiar mientras estaba escondida
         self.connect("map", lambda *_: self._move_x11() if self._compact else None)
         # el gestor de ventanas coloca la ventana un poco DESPUÉS del map
         self.connect("map", lambda *_: [GLib.timeout_add(t, self._measure_win_offset)
@@ -479,6 +482,10 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         except Exception:  # noqa: BLE001
             pass
 
+    def _on_map_region(self, *_):
+        self._region_key = None      # ventana nueva: hay que volver a mandarla
+        self._update_input_region()
+
     def _update_input_region(self):
         """Limita lo clicable a la caja del sprite. Antes, en modo grab, esto
         se expandía a TODA la pantalla para poder recibir eventos de motion
@@ -498,8 +505,11 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
             import cairo
             ix, iy = ((self._pad, self._pad) if self._compact
                       else (self._x - self._win_dx, self._y - self._win_dy))
-            reg = cairo.Region(cairo.RectangleInt(ix, iy, self._cat_w, self._cat_h))
-            surf.set_input_region(reg)
+            box = (ix, iy, self._cat_w, self._cat_h)
+            if box == self._region_key:
+                return      # repetirla obliga a GTK a hacer otro cuadro
+            surf.set_input_region(cairo.Region(cairo.RectangleInt(*box)))
+            self._region_key = box
         except Exception:  # noqa: BLE001
             pass
 
@@ -712,8 +722,11 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
                 mon = mons.get_item(0)
             if mon is not None:
                 geo = mon.get_geometry()
+                was = self._screen_w, self._screen_h, self._mon_x, self._mon_y
                 self._screen_w, self._screen_h = geo.width, geo.height
                 self._mon_x, self._mon_y = geo.x, geo.y
+                if was != (geo.width, geo.height, geo.x, geo.y) and self.get_mapped():
+                    self._move_x11() if self._compact else self._apply_win_size()
         except Exception:  # noqa: BLE001
             pass
         self._refresh_floor_offset()
@@ -726,19 +739,20 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         para que la mascota se pose encima de la barra y no detrás. Con el
         panel arriba/al lado el hueco es 0; si no se puede medir se conserva
         el valor de install.sh."""
-        from ..backends.linux import workarea
-        mon = (getattr(self, "_mon_x", 0), getattr(self, "_mon_y", 0),
-               self._screen_w, self._screen_h)
-        ins = None
-        if workarea.i3_running():            # i3: su IPC sabe de i3bar y gaps
-            ins = workarea.i3_insets(*mon)
-        if ins is None:
-            ins = workarea.sane(_x11_panel.insets(*mon), *mon[2:])
-        if ins is not None and self._floor_y:
+        ins = self._measure_insets(getattr(self, "_mon_x", 0), getattr(self, "_mon_y", 0),
+                                   self._screen_w, self._screen_h)
+        if self._floor_y or self.mode not in ("life", "toy"):
             self._apply_insets(ins)
         elif ins is not None:                # aún sin suelo: solo guardar
             self._inset_l, self._inset_t, self._inset_r = ins[:3]
             self._floor_offset_y = ins[3]
+
+    def _measure_insets(self, *mon):
+        from ..backends.linux import workarea
+        ins = workarea.i3_insets(*mon) if workarea.i3_running() else None   # i3: su IPC sabe de i3bar y gaps
+        if ins is None:                      # una medida para todas las mascotas del monitor
+            ins = workarea.sane(workarea._cached(("x11", *mon), lambda: _x11_panel.insets(*mon)), *mon[2:])
+        return ins
 
     # ---------- animación de frames ----------
     def _schedule_anim(self):
@@ -748,7 +762,8 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if self._paused:
             return
         fps = max(1, int(self.anim.get("fps", 12)))
-        self._anim_id = Clock.get().every(1000.0 / fps, self._anim_tick)
+        self._anim_id = Clock.get().every(1000.0 / fps, self._anim_tick,
+                                          tol_ms=min(15, 120 / fps))
 
     def _anim_tick(self):
         frames = self._frames_for(self._pose)
@@ -757,7 +772,7 @@ class MascotWindow(PoseLoaderMixin, ToyMixin, LiveAnimationMixin, Gtk.Window):
         if self.mode == "counter" and self._counter_tick(frames):
             return True
         if self.mode == "life" and self._pose == "walk" and self._state == "walk":
-            self._index = int(self._walk_phase) % len(frames)
+            self._index = self._walk_frame(len(frames))
         else:
             # «loop_from»: la pose tiene una INTRO que se ve una sola vez (ej. acostarse
             # antes de dormir); al terminar vuelve al cuadro indicado, no al 0.

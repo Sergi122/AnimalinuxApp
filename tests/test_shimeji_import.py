@@ -55,9 +55,8 @@ def test_importa_poses_estandar_y_voltea(library, tmp_path):
     fd = library.frames_dir(aid)
     assert len(list((fd / "walk").glob("frame_*.png"))) == 4          # 1-2-1-3
     assert len(list((fd / "jump").glob("frame_*.png"))) >= 2          # 1 imagen se repite
-    # mira a la derecha como las mascotas de AnimaLinux; flip_ mira a la izquierda
+    # mira a la derecha como las mascotas de AnimaLinux
     assert _red_side(fd / "frame_0000.png") == "right"
-    assert _red_side(fd / "flip_0000.png") == "left"
     assert _red_side(fd / "walk" / "frame_0001.png") == "right"
     assert not probs
 
@@ -137,3 +136,75 @@ def test_pack_real_shimeji_ee(library):
     assert names == ["KuroShimeji", "Shimeji"]
     for a in library.animations.values():
         assert {"default", "walk", "jump", "fall", "grab"} <= set(a["poses"])
+
+
+def _xml(root, body, where="conf"):
+    (root / where).mkdir(parents=True, exist_ok=True)
+    (root / where / "actions.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><Mascot xmlns="http://www.group-finity.com/Mascot"><ActionList>'
+        + body + '</ActionList></Mascot>', encoding="utf-8")
+
+
+def _pose(img, ticks):
+    return f'<Pose Image="{img}" Duration="{ticks}"/>'
+
+
+def test_lo_que_dura_mas_se_ve_mas(library, tmp_path):
+    """Un parpadeo cada varios segundos no puede volverse un parpadeo continuo."""
+    root = tmp_path / "Parpadea"
+    _make_set(root / "img", n=5)
+    _xml(root, '<Action Name="Stand"><Animation>' + _pose("/shime1.png", 50) + _pose("/shime4.png", 3) + '</Animation></Action>')
+    aid, _ = folderimport.import_folder(library, root)
+    seen = [Image.open(f).getpixel((64, 100))[0] for f in sorted(library.frames_dir(aid).glob("frame_*.png"))]
+    assert seen == [5] * 16 + [20]                       # 2 s quieto y un parpadeo de un cuadro
+
+
+def test_solo_la_primera_animacion_de_cada_accion(library, tmp_path):
+    root = tmp_path / "Trepa"
+    _make_set(root / "img", n=20)
+    _xml(root, '<Action Name="ClimbWall"><Animation Condition="sube">' + _pose("shime14.png", 4) + _pose("shime12.png", 4)
+         + '</Animation><Animation Condition="baja">' + _pose("shime13.png", 4) * 5 + '</Animation></Action>')
+    aid, _ = folderimport.import_folder(library, root)
+    assert len(list((library.frames_dir(aid) / "climb").glob("frame_*.png"))) == 2
+
+
+def test_mayusculas_y_carpetas_de_mas(library, tmp_path):
+    """Lo normal al descomprimir: Pack/Pack/img/… y nombres como SHIME1.PNG."""
+    img = tmp_path / "Descarga" / "Pack-1.0" / "img" / "Gata"
+    _make_set(img, n=4)
+    for f in list(img.iterdir()): f.rename(img / f.name.upper())
+    aid, _ = folderimport.import_folder(library, tmp_path / "Descarga")
+    a = library.animations[aid]
+    assert a["name"] == "Gata" and "walk" in a["poses"] and a["mode"] == "life"
+
+
+def test_actions_xml_de_cada_personaje_en_conf(tmp_path):
+    root = tmp_path / "ee"
+    for n in ("A", "B"): _make_set(root / "img" / n, n=3)
+    _xml(root, '<Action Name="Walk"><Animation>' + _pose("shime1.png", 6) + '</Animation></Action>')
+    _xml(root, '<Action Name="Walk"><Animation>' + _pose("shime2.png", 6) * 3 + '</Animation></Action>', "conf/B")
+    n = {d.name: len(shimeji.scan_set(d, root)["walk"]) for d in shimeji._set_dirs(root)}
+    assert n == {"A": 2, "B": 3}
+
+
+def _bongo(d, keys, size=(120, 70)):
+    res = d / "resources"
+    for sub in ("left-keys", "right-keys"): (res / sub).mkdir(parents=True)
+    for name, col in (("cover", (255, 255, 255, 255)), ("background", (200, 200, 200, 255))):
+        im = Image.new("RGBA", size, (0, 0, 0, 0)); im.paste(col, (30, 10, 90, 60)); im.save(res / f"{name}.png")
+    for sub, names in keys.items():
+        for k in names: Image.new("RGBA", size, (0, 0, 0, 0)).save(res / sub / f"{k}.png")
+
+
+def test_bongocat_dentro_de_otras_carpetas(library, tmp_path):
+    from animalinux import bongocat
+    base = tmp_path / "BongoCat-0.9" / "src-tauri" / "assets" / "models"
+    _bongo(base / "standard", {"left-keys": ["KeyA", "KeyB", "Space"], "right-keys": []})
+    _bongo(base / "keyboard", {"left-keys": ["KeyA"], "right-keys": ["UpArrow"]})
+    _bongo(base / "gamepad", {"left-keys": ["DpadUp"], "right-keys": ["South"]})
+    aid, probs = folderimport.import_folder(library, tmp_path / "BongoCat-0.9")
+    names = {a["name"]: a for a in library.animations.values()}
+    assert set(names) == {"BongoCat · keyboard", "BongoCat · standard", "BongoCat · gamepad"}
+    a = names["BongoCat · keyboard"]
+    assert a["mode"] == "counter" and a["key_sides"] == {"KeyA": "right", "UpArrow": "left"}
+    assert not bongocat.is_bongocat(tmp_path / "no-existe")

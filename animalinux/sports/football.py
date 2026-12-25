@@ -13,7 +13,7 @@ import math
 import random
 
 from ..i18n import N_, tr
-from .base import Match, chance
+from .base import Match, chance, rebound
 
 MAX_BALL = 46.0          # px/tick (escalado por S)
 
@@ -22,7 +22,7 @@ class Football(Match):
     SPORT_CHEER = (N_("¡Golazo!"), N_("¡Al fondo de la red!"), N_("¡Qué golazo!"))
     SPORT = "football"
     BALL = "soccer"
-    HOWTO = N_("Empuja el balón con el mouse hacia el arco de la derecha")
+    HINTS = {"push": (N_("Acerca el cursor al balón y empújalo hacia el arco de la derecha"), 5, 10)}
     FOOT = 34
 
     def setup(self):
@@ -63,43 +63,45 @@ class Football(Match):
             b.vx = random.uniform(-2, 2) * self.S
 
     # ── física del balón ──────────────────────────────────────────────────
+    FLOOR_E = 0.6
+    WALL_E = 0.5
+    MU = 0.35                # el césped la frena un poco en cada bote
+    restart = None           # quién encajó: el saque del centro, tras la celebración
+
+    def loose(self, b):
+        """Gol: el balón se queda jugando dentro de la portería, frenado por
+        la red, hasta el saque del centro."""
+        super().loose(b)
+        self._goal_frames(b)
+        if b.x < self.GW or b.x > self.W - self.GW:
+            b.vx *= 0.94
+
     def update(self, now):
-        b, s = self.ball, self.S
+        if self.restart:
+            self.kickoff(conceded=self.restart)
+            self.restart = None
+        b = self.ball
         b.vy += self.g
         b.vx *= 0.996
         b.x += b.vx
         b.y += b.vy
-        # suelo
-        if b.y + b.r >= self.F:
-            b.y = self.F - b.r
-            if b.vy > 2.5 * s:
-                b.vy = -b.vy * 0.55
-            else:
-                b.vy = 0.0
-            b.vx *= 0.985
-        # techo
-        if b.y - b.r < 0:
-            b.y, b.vy = b.r, abs(b.vy) * 0.6
         self._goal_frames(b)
-        # paredes (detrás de los arcos)
-        if b.x - b.r < 0:
-            b.x, b.vx = b.r, abs(b.vx) * 0.5
-        if b.x + b.r > self.W:
-            b.x, b.vx = self.W - b.r, -abs(b.vx) * 0.5
-        b.spin = (b.spin + math.degrees(b.vx / b.r)) % 360
+        self.box_bounce(b)
+        b.turn()
 
         # ¿gol? (el balón entero pasa la línea por debajo del travesaño)
         top = self.F - self.GH
         if b.x + b.r * 0.2 < self.GW and b.y > top:
-            self.point("pets", tr("¡Gol de las mascotas!"))
-            self.kickoff(conceded="you")
+            self.point("pets", tr("¡Gol de las rivales!"))
+            self.restart = "you"
             return
         if b.x - b.r * 0.2 > self.W - self.GW and b.y > top:
             self.point("you", tr("¡GOOOL!"))
-            self.kickoff(conceded="pets")
+            self.restart = "pets"
             return
 
-        self.mouse_push(b, MAX_BALL * self.S)
+        if self.mouse_push(b, MAX_BALL * self.S) and b.vx > 0:
+            self.did()
         self._ai(b)
 
     def _goal_frames(self, b):
@@ -116,7 +118,7 @@ class Football(Match):
     def _predict(self, b, ticks):
         """Dónde estará el balón dentro de `ticks` (misma física que update,
         sin travesaños): para anticipar en vez de correr detrás."""
-        x, y, vx, vy = b.x, b.y, b.vx, b.vy
+        x, y, vx, vy, w = b.x, b.y, b.vx, b.vy, b.w
         for _ in range(int(ticks)):
             vy += self.g
             vx *= 0.996
@@ -124,10 +126,13 @@ class Football(Match):
             y += vy
             if y + b.r >= self.F:
                 y = self.F - b.r
-                vy = -vy * 0.55 if vy > 2.5 * self.S else 0.0
-                vx *= 0.985
+                if vy < 4 * self.g:
+                    vy, vx = 0.0, vx * self.ROLL
+                    w = vx
+                else:
+                    vx, vy, w = rebound(vx, vy, w, 0, -1, self.FLOOR_E, self.MU, self.HOLLOW)
             if x - b.r < 0 or x + b.r > self.W:
-                vx = -vx * 0.5
+                vx = -vx * self.WALL_E
                 x = min(max(x, b.r), self.W - b.r)
         return x, y
 
@@ -384,6 +389,20 @@ class Football(Match):
         vy = (ty - b.y - 0.5 * self.g * t * t) / t
         b.vx = vx
         b.vy = max(-26 * s, min(4 * s, vy))
+
+    # ── ayuda ─────────────────────────────────────────────────────────────
+    def todo(self):
+        return "push" if self.ball_reachable(self.ball) else None
+
+    def point_line(self, who):
+        return None                          # el grito del gol ya dice de quién es
+
+    def goal_line(self):
+        return tr("Gana quien llegue a {n} goles", n=self.target)
+
+    def signs(self):
+        y = self.F - self.GH - 24 * self.S
+        return ((tr("Tu arco"), self.GW / 2, y, "you"), (tr("Marca aquí"), self.W - self.GW / 2, y, "pets"))
 
     # ── dibujo ────────────────────────────────────────────────────────────
     def draw_field(self, cr):

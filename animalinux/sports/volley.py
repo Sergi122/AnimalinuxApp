@@ -54,7 +54,11 @@ class Volley(Match):
     SPORT_CHEER = (N_("¡Punto nuestro!"), N_("¡Al suelo!"), N_("¡Imposible de sacar!"))
     SPORT = "volley"
     BALL = "volley"
-    HOWTO = N_("Empuja el balón a su campo · tu saque debe pasar la red sin tocar el fondo")
+    SERVES = True
+    HINTS = {
+        "serve": (N_("Te toca sacar: empuja el balón por encima de la red, sin que toque la pared ni el techo"), 0.3, 4),
+        "hit": (N_("Pon el cursor debajo del balón y empújalo hacia arriba, por encima de la red"), 1.6, 5),
+    }
     FOOT = 32
     REACH_ABOVE_LIMIT = False    # sobre tu límite (red + una mascota) no tocas el balón
     STROKE_S = 0.25              # lo que dura como mucho un empujón (un toque)
@@ -229,8 +233,7 @@ class Volley(Match):
                 self.state = "serve_you"
                 b.x = self.W * 0.12
                 b.y = max(self.F - self.H * 0.42, self.limit_y + b.r + 40 * self.S)
-                self.say(tr("Tu saque: empuja el balón con el mouse"), 2.0,
-                         (0.7, 1, 0.55), y=self.H * 0.22, size=0.6)
+                self.say(tr("Sacas tú"), 1.6, (0.7, 1, 0.55), y=self.H * 0.22, size=0.6)
                 return
             p = self.helper
             p.x = p.w * 0.3
@@ -242,6 +245,7 @@ class Volley(Match):
                 self.rot += 1
             p = self._order()[-1]
             p.x = self.W - p.w * 1.3
+            self.say(tr("Sacan las rivales"), 1.6, (1, 0.7, 0.8), y=self.H * 0.22, size=0.6)
         self.state = "serve_pet"
         self.server = p
         self.actor = p if p.team == "pets" else None
@@ -348,6 +352,8 @@ class Volley(Match):
         if self.state == "dead":
             if now >= self.serve_after:
                 self._serve()
+            else:
+                self.loose(b)
             return
         if self.windup is not None and b.x < self.net_x:
             self.windup = None              # el armado se fue a tu campo: no hubo remate
@@ -361,6 +367,7 @@ class Volley(Match):
                 self.state = "rally"
                 self.serving = self.serve_air = "you"
                 self._pushing = False           # este empujón ES el saque
+                self.did()
             elif self.st >= self.serve_at + 8:
                 # 8 s sin sacar: saque flojo automático para no trabar el partido
                 self._send(self.net_x + self.W * 0.2, self.net_top - self.H * 0.2)
@@ -385,7 +392,7 @@ class Volley(Match):
                 side = -1 if px < self.net_x else 1
                 b.x = self.net_x + side * (self.net_w / 2 + b.r)
                 b.vx = -b.vx * 0.3
-        b.spin = (b.spin + math.degrees(b.vx / b.r) * 0.6) % 360
+        b.turn()
         if self.serving and (px - self.net_x) * (b.x - self.net_x) < 0 \
                 and b.y + b.r <= self.net_top + b.r:
             self.serving = None                     # el saque pasó la red: válido
@@ -400,21 +407,19 @@ class Volley(Match):
             if b.y - b.r < 0:
                 self._fault(tr("¡El saque tocó el techo!"), now, loser=srv)
                 return
-        if b.x - b.r < 0:
-            b.x, b.vx = b.r, abs(b.vx) * 0.6
-        if b.x + b.r > self.W:
-            b.x, b.vx = self.W - b.r, -abs(b.vx) * 0.6
-        if b.y - b.r < 0:
-            b.y, b.vy = b.r, abs(b.vy) * 0.5
+        self.box_bounce(b, floor=False)
         self._net(b)
         if b.y + b.r >= self.F:
             b.y = self.F - b.r
-            if b.x < self.net_x:
-                self.point("pets", tr("Punto para las mascotas"))
-                self.server_you = False
+            mine = b.x < self.net_x
+            if self.serving:
+                why = tr("¡El saque no pasó la red!")
+            elif mine:
+                why = tr("¡Cuatro toques!") if self.touches > 3 else tr("¡Cayó en tu lado!")
             else:
-                self.point("you", tr("¡Punto!"))
-                self.server_you = True
+                why = tr("¡Cayó en su lado!")
+            self.point("pets" if mine else "you", why)
+            self.server_you = not mine
             self.state = "dead"
             self.serving = self.serve_air = None
             self.serve_after = now + 1.7
@@ -434,6 +439,17 @@ class Volley(Match):
             self._pets_side(b)
         if self.helper:
             self._helper(b)
+
+    FLOOR_E = 0.68
+    WALL_E = 0.6
+
+    def loose(self, b):
+        px = b.x
+        super().loose(b)
+        if (px - self.net_x) * (b.x - self.net_x) < 0 and b.y + b.r > self.net_top:
+            b.x = self.net_x + (-1 if px < self.net_x else 1) * (self.net_w / 2 + b.r)
+            b.vx *= -0.3
+        self._net(b)
 
     def _net(self, b):
         x0, x1 = self.net_x - self.net_w / 2, self.net_x + self.net_w / 2
@@ -473,7 +489,6 @@ class Volley(Match):
         if who != "you":
             self.you_locked = False          # tocó otra: ya puedes volver a tocar
         if self.touches > 3:
-            self.say(tr("¡Cuatro toques!"), 1.2, (1, 0.5, 0.5), y=self.H * 0.3)
             self.ball.vx = self.ball.vy = 0.0
             self.ball.y = self.F - self.ball.r
             return False
@@ -486,6 +501,7 @@ class Volley(Match):
             self._pushing = False
             return
         if self.mouse_push(b, MAX_BALL * self.S, k=PUSH_BOUNCE):
+            self.did()
             if not self._pushing:
                 self._stroke_t0 = self.st              # empieza UN toque
                 self._touch("you")
@@ -950,6 +966,21 @@ class Volley(Match):
         self._smash(self._open_spot(), +1, random.uniform(12, 16) / self.lv["power"])
         self.say(tr("¡Remate de tu ayudante!"), 1.0, (0.6, 0.9, 1),
                  x=h.cx, y=h.y - 30 * s, size=0.6)
+
+    # ── dibujo ────────────────────────────────────────────────────────────
+    # ── ayuda ─────────────────────────────────────────────────────────────
+    def todo(self):
+        b = self.ball
+        if self.state == "serve_you":
+            return "serve"
+        falling = self.state == "rally" and b.x < self.net_x and b.vy > 0 and not self.you_locked
+        return "hit" if falling and self.serving != "you" else None
+
+    def ball_team(self):
+        return "you" if self.server_you else "pets"
+
+    def signs(self):
+        return self._sides(self.state == "rally")
 
     # ── dibujo ────────────────────────────────────────────────────────────
     def draw_field(self, cr):

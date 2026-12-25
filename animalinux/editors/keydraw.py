@@ -26,7 +26,8 @@ def save_if_key(editor, pose, image):
 
 
 COUNTER_MENU = ("default", "keyboard", "paw", "paw_left", "mouse", "mousepad",
-                "tablet", "pen", "paw_tablet", "keys/KeyQ")
+                "tablet", "pen", "paw_tablet", "key", "click",
+                "gamepad", "stick", "pad_left", "pad_right", "keys/KeyQ")
 
 
 def pose_menu(editor):

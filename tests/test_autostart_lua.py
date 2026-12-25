@@ -10,6 +10,7 @@ from animalinux.backends.linux import autostart
 @pytest.fixture
 def hypr(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "prueba")   # sesión de Hyprland
     d = tmp_path / "hypr"
     d.mkdir()
     (d / "hyprland.lua").write_text('require("config/autostart")\n', encoding="utf-8")

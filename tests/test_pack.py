@@ -81,13 +81,24 @@ class TestImportPack:
         assert (frames_dir / "frame_0000.png").exists()
         assert (frames_dir / "walk" / "frame_0000.png").exists()
 
+    def test_roundtrip_keeps_how_it_moves(self, library, tmp_path):
+        anim_id = _make_anim(library)
+        library.update(anim_id, loop_from={"sleep": 34}, walk_px=24.4, drawn=True)
+        new_id = pack.import_pack(library, pack.export_pack(library, anim_id, tmp_path / "tila.alpack"))
+        got = library.animations[new_id]
+        assert (got["loop_from"], got["walk_px"], got["drawn"]) == ({"sleep": 34}, 24.4, True)
+
+    def test_import_ignores_bad_motion_data(self):
+        bad = {"loop_from": {"sleep": "x", "walk": -3, "jump": True}, "walk_px": 1e9, "drawn": "yes"}
+        assert pack._clean_motion(bad) == {}
+
     def test_import_generates_flipped_frames(self, library, tmp_path):
         anim_id = _make_anim(library)
         alpack = pack.export_pack(library, anim_id, tmp_path / "out.alpack")
 
         new_id = pack.import_pack(library, alpack)
         frames_dir = library.frames_dir(new_id)
-        assert (frames_dir / "flip_0000.png").exists()
+        assert not list(frames_dir.glob("flip_*.png"))   # el espejo se hace al dibujar
 
     def test_import_rejects_oversized_pack(self, library, tmp_path, monkeypatch):
         anim_id = _make_anim(library)

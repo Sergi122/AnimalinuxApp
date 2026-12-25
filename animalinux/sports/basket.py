@@ -19,10 +19,9 @@ DERECHA, las mascotas en el de la izquierda. Paredes y techo rebotan.
 """
 import math
 import random
-import time
 
 from ..i18n import N_, tr
-from .base import TICK_MS, Match, Player, ballistic, chance
+from .base import TICK_MS, Match, Player, ballistic, chance, gs
 
 DT = TICK_MS / 1000.0
 HOLD_MAX_S = 3.0
@@ -47,7 +46,11 @@ class Basket(Match):
     SPORT_CHEER = (N_("¡Adentro!"), N_("¡Limpiecita!"), N_("¡Ni tocó el aro!"))
     SPORT = "basket"
     BALL = "basket"
-    HOWTO = N_("Mantén pulsado para agarrar el balón (3 s, sin correr) y suelta con un tirón para tirar al aro de la derecha")
+    HINTS = {
+        "grab": (N_("Pon el cursor en el balón y mantén pulsado para agarrarlo"), 3, 8),
+        "throw": (N_("Mueve el mouse de un tirón hacia el aro de la derecha y suelta"), 0.4, 0.6),
+        "cut": (N_("Cuando tiren o se la pasen, toca el balón con el cursor para cortarlo"), 6, 25),
+    }
     FOOT = 30
 
     def setup(self):
@@ -140,6 +143,7 @@ class Basket(Match):
         self.hold_t0 = self.st
         self.fast_ticks = 0
         self.vel_hist = []
+        self.did()
 
     def _new_shot(self, team, x):
         self.shot = (team, x)
@@ -165,6 +169,7 @@ class Basket(Match):
         b = self.ball
         b.held = False
         self.owner = None
+        self.did()
         hist = self.vel_hist[-4:] or [(0.0, 0.0)]
         vx = sum(v[0] for v in hist) / len(hist)
         vy = sum(v[1] for v in hist) / len(hist)
@@ -175,7 +180,7 @@ class Basket(Match):
         b.vx, b.vy = vx * 1.3, vy * 1.3
         self._new_shot("you", b.x)
         # tu cursor no empuja el balón recién lanzado (si no, chocaría contigo)
-        self.no_push_until = time.monotonic() + 0.35
+        self.no_push_until = self.clock() + 0.35
         # la que te marca salta al instante a taponar (como en un partido de verdad)
         gp = 1.3 * self.S
         for p in self.rivals:
@@ -205,9 +210,14 @@ class Basket(Match):
         self._give("pets")
 
     # ── tick ──────────────────────────────────────────────────────────────
+    restart = None           # quién saca, cuando acabe la celebración
+
     def update(self, now):
         self.st += DT
         b, s = self.ball, self.S
+        if self.restart:
+            self._give(self.restart)
+            self.restart = None
         prev_y = b.y
         if self.poss is not None and self.st - self.poss_t0 > SHOT_CLOCK_S:
             team = self.poss
@@ -247,19 +257,10 @@ class Basket(Match):
         b.vx *= 0.997
         b.x += b.vx
         b.y += b.vy
-        b.spin = (b.spin + math.degrees(b.vx / b.r)) % 360
+        b.turn()
         if b.y + b.r >= self.F:
-            b.y = self.F - b.r
-            b.vy = -abs(b.vy) * 0.72 if abs(b.vy) > 2 * s else 0.0
-            b.vx *= 0.96
-            if self.pass_to is not None:
-                self.pass_to = None            # el pase se perdió
-        if b.y - b.r < 0:
-            b.y, b.vy = b.r, abs(b.vy) * 0.6
-        if b.x - b.r < 0:
-            b.x, b.vx = b.r, abs(b.vx) * 0.7
-        if b.x + b.r > self.W:
-            b.x, b.vx = self.W - b.r, -abs(b.vx) * 0.7
+            self.pass_to = None                # el pase se perdió
+        self.box_bounce(b)
         for side in (-1, 1):
             self._hoop_collide(b, side)
             if self._through(b, prev_y, side):
@@ -280,6 +281,17 @@ class Basket(Match):
         if self.owner is None:
             self._defend_hoop(b)
             self._helper_ai(b)
+
+    FLOOR_E = 0.78           # reglamento: de 180 cm rebota a unos 125
+    WALL_E = 0.68
+    MU = 0.5
+
+    def loose(self, b):
+        """Canasta: el balón cae por la red y bota hasta que lo recogen."""
+        if self.owner is None:
+            super().loose(b)
+            for side in (-1, 1):
+                self._hoop_collide(b, side)
 
     def _hoop_collide(self, b, side):
         board, front, back = self._hoop(side)
@@ -312,7 +324,7 @@ class Basket(Match):
                 pts = 3
             self.last_pts = pts
             self.point(who, tr("¡Triple!") if pts == 3 else tr("¡Canasta!"))
-            self._give("pets" if who == "you" else "you")
+            self.restart = "pets" if who == "you" else "you"
             return True
         return False
 
@@ -569,10 +581,33 @@ class Basket(Match):
                 self._pet_takes(p)
                 return
 
+    # ── ayuda ─────────────────────────────────────────────────────────────
+    def todo(self):
+        if self.owner == "you":
+            return "throw"
+        if isinstance(self.owner, Player) or isinstance(self.pass_to, Player):
+            team = (self.owner or self.pass_to).team
+            return "cut" if team == "pets" else None
+        return "grab" if self.ball_reachable(self.ball) else None
+
+    def point_line(self, who):
+        n = self.points_for(who)
+        return tr("{n} puntos para ti", n=n) if who == "you" else tr("{n} puntos para las rivales", n=n)
+
+    def ball_team(self):
+        return self.poss
+
+    def corner_x(self):
+        return self._hoop(-1)[1] + 26 * self.S          # el aro ocupa la esquina
+
+    def signs(self):
+        y = self.rim_y - 118 * self.S
+        return ((tr("Tu aro"), self._rim_center(-1), y, "you"), (tr("Encesta aquí"), self._rim_center(1), y, "pets"))
+
     # ── dibujo ────────────────────────────────────────────────────────────
     def draw_field(self, cr):
         s = self.S
-        for side, col in ((-1, (1, 0.55, 0.7)), (1, (0.45, 0.8, 1))):
+        for side, col in ((-1, (0.45, 0.8, 1)), (1, (1, 0.55, 0.7))):       # el color de su dueño
             board, front, back = self._hoop(side)
             # poste
             px = board + side * 4 * s
@@ -613,14 +648,15 @@ class Basket(Match):
         if self.poss is not None:
             left = max(0, int(SHOT_CLOCK_S - (self.st - self.poss_t0)) + 1)
             col = (1, 0.45, 0.4) if left <= 5 else (1, 0.85, 0.4)
-            # reloj de posesión, en un recuadro junto al marcador
-            x0, y0 = self.W / 2 + 222 * self.S, 22 * self.S
-            self._round_rect(cr, x0, y0, 54 * self.S, 46 * self.S, 10 * self.S)
+            # segundos que quedan para tirar, en un recuadro junto al marcador
+            s, label = self.S, tr("para tirar")
+            w = gs.st.measure(label, 14 * s, True)[0] + 22 * s
+            x0, y0 = self.W / 2 + 247 * s, self._top() + 14 * s
+            self._round_rect(cr, x0, y0, w, 64 * s, 12 * s)
             cr.set_source_rgba(0.09, 0.08, 0.15, 0.86)
             cr.fill()
-            self._text(cr, f"{min(24, left)}", x0 + 27 * self.S, y0 + 33 * self.S, 24 * self.S, col,
-                       outline=False)
-            cr.new_path()
+            self._text(cr, f"{min(24, left)} s", x0 + w / 2, y0 + 31 * s, 24 * s, col, outline=False)
+            self._text(cr, label, x0 + w / 2, y0 + 53 * s, 14 * s, outline=False)
         if self.owner == "you":
             # cuánto te queda de los 3 segundos
             left = max(0.0, 1 - (self.st - self.hold_t0) / HOLD_MAX_S)

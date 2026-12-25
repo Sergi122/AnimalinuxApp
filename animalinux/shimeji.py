@@ -24,6 +24,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from . import paths
 from .core import image_processor as importer
 from .i18n import tr
 
@@ -58,26 +59,15 @@ POSE_MAP = {
     "crawl": ["Creep"],
 }
 
-_NUM = re.compile(r"shime(\d+)\.png$", re.I)
+TICK_MS = 40            # las duraciones de Shimeji van en pasos de 40 ms
+MAX_HOLD, MAX_FRAMES = 24, 60
 
 
 def _set_dirs(folder):
     """Carpetas que contienen shime1.png (cada una = un personaje)."""
-    folder = Path(folder)
-    cands = [folder, folder / "img"]
-    out = []
-    for c in cands:
-        if (c / "shime1.png").is_file():
-            out.append(c)
-    if not out:
-        for base in (folder / "img", folder):
-            if base.is_dir():
-                for d in sorted(base.iterdir()):
-                    if d.is_dir() and (d / "shime1.png").is_file():
-                        out.append(d)
-            if out:
-                break
-    return out
+    def has_first(d):
+        return d.name.lower() != "unused" and any(f.name.lower() == "shime1.png" for f in d.iterdir())
+    return paths.find_dirs(folder, has_first)
 
 
 def is_shimeji(folder):
@@ -85,33 +75,56 @@ def is_shimeji(folder):
 
 
 def _find_actions_xml(set_dir, root):
-    for p in (set_dir / "conf" / "actions.xml", set_dir.parent.parent / "conf" / "actions.xml",
-              Path(root) / "conf" / "actions.xml"):
-        if p.is_file():
-            return p
+    """El actions.xml de este personaje o, si no tiene, el común del pack."""
+    up = [set_dir.parent, set_dir.parent.parent, Path(root)]
+    for d in [set_dir / "conf", set_dir] + [b / "conf" / set_dir.name for b in up] + [b / "conf" for b in up]:
+        if (d / "actions.xml").is_file():
+            return d / "actions.xml"
     return None
 
 
 def _parse_actions(xml_path):
-    """{NombreAcción: [nombres de imagen]} leyendo un actions.xml (sin espacio de
-    nombres; Shimeji-ee lo usa en japonés o inglés, aquí basta el atributo Image)."""
-    try:
-        tree = ET.parse(xml_path)
-    except (ET.ParseError, OSError):
-        return {}
-    acts = {}
-    for el in tree.iter():
-        if el.tag.split("}")[-1] != "Action":
-            continue
-        name = el.get("Name")
-        imgs = []
+    """{NombreAcción: [(imagen, duración)]} leyendo un actions.xml (sin espacio de
+    nombres; Shimeji-ee lo usa en japonés o inglés, aquí basta el atributo Image).
+    Si una acción trae varias animaciones, cada una es para un caso (subir, bajar…):
+    se toma la primera."""
+    def tag(el):
+        return el.tag.split("}")[-1] if isinstance(el.tag, str) else ""
+
+    def images(el):
+        out = []
         for pose in el.iter():
             img = pose.get("Image")
             if img:
-                imgs.append(img.strip().lstrip("/\\").split("/")[-1])
-        if name and imgs and name not in acts:
+                try:
+                    ticks = max(1, int(pose.get("Duration") or 1))
+                except ValueError:                  # puede ser una fórmula
+                    ticks = 1
+                out.append((re.split(r"[/\\\\]", img.strip())[-1], ticks))
+        return out
+    try:
+        tree = ET.parse(xml_path)
+    except (ET.ParseError, OSError, ValueError, LookupError):
+        return {}
+    acts = {}
+    for el in tree.iter():
+        name = el.get("Name")
+        if tag(el) != "Action" or not name or name in acts:
+            continue
+        imgs = next(filter(None, (images(a) for a in el if tag(a) == "Animation")), None) or images(el)
+        if imgs:
             acts[name] = imgs
     return acts
+
+
+def _timed(imgs, fps):
+    """La mascota va a ritmo fijo: lo que dura más se repite (si no, un parpadeo
+    de vez en cuando se volvía un parpadeo sin parar)."""
+    if len({t for _n, t in imgs}) <= 1:
+        return [n for n, _t in imgs]
+    reps = [max(1, min(MAX_HOLD, round(t * TICK_MS * fps / 1000))) for _n, t in imgs]
+    k = min(1.0, MAX_FRAMES / sum(reps))
+    return [n for (n, _t), r in zip(imgs, reps) for _ in range(max(1, int(r * k)))]
 
 
 def _load(set_dir, filename, cache):
@@ -133,7 +146,7 @@ def _load(set_dir, filename, cache):
     return cache[filename]
 
 
-def scan_set(set_dir, root=None):
+def scan_set(set_dir, root=None, fps=8):
     """Devuelve {pose: [frames RGBA]} de un personaje Shimeji."""
     set_dir = Path(set_dir)
     xml = _find_actions_xml(set_dir, root or set_dir)
@@ -142,7 +155,7 @@ def scan_set(set_dir, root=None):
     poses = {}
     for pose, actions in POSE_MAP.items():
         for act in actions:
-            names = custom.get(act) or [f"shime{n}.png" for n in STANDARD.get(act, [])]
+            names = _timed(custom.get(act) or [], fps) or [f"shime{n}.png" for n in STANDARD.get(act, [])]
             frames = [f for f in (_load(set_dir, n, cache) for n in names) if f is not None]
             if frames:
                 if len(frames) == 1:          # una sola imagen: se repite (Shimeji usa poses
@@ -168,7 +181,6 @@ def _save_pet(library, poses, name, fps):
                 c.alpha_composite(f, ((w - f.width) // 2, h - f.height))
                 f = c
             f.save(target / f"frame_{i:04d}.png")
-        importer.ensure_flipped(target)
     n = len(list(fd.glob("frame_*.png")))
     library.add(aid, name, n, w, h)
     library.update(aid, fps=fps, poses=list(poses), mode="life", source="shimeji")
@@ -184,7 +196,7 @@ def import_shimeji(library, folder, fps=8, name=None):
         raise RuntimeError(tr("No es un Shimeji: no encontré shime1.png."))
     out = []
     for s in sets:
-        poses = scan_set(s, folder)
+        poses = scan_set(s, folder, fps)
         if "default" not in poses:
             continue
         if s == folder or s == folder / "img":

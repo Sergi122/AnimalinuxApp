@@ -58,14 +58,20 @@ def _win_sample():
                     ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
                     ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
                     ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
-    k32 = ctypes.windll.kernel32
+    # copia propia de la biblioteca y con sus tipos: el «proceso actual» es un
+    # puntero de 64 bits y, pasado como un número corriente, no vale (todo salía a 0)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wt.HANDLE
+    k32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(wt.FILETIME)] * 4
+    k32.K32GetProcessMemoryInfo.argtypes = [wt.HANDLE, ctypes.POINTER(PMC), wt.DWORD]
     h = k32.GetCurrentProcess()
     c, e, kt, ut = (wt.FILETIME() for _ in range(4))
-    k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut))
+    ok = k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut))
     ft = lambda f: ((f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e7  # noqa: E731
     pmc = PMC()
     pmc.cb = ctypes.sizeof(PMC)
-    k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb)
+    if not ok or not k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
     return ft(kt) + ft(ut), pmc.WorkingSetSize
 
 

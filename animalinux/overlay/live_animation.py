@@ -79,6 +79,19 @@ class LiveAnimationMixin(CompanionMixin):
         self._dir = -1 if self._facing_left else 1
 
     # ── squash & stretch + lean (idea 1 y 10) ──────────────────────────────
+    def _walk_on(self, px):
+        """Avanza la fase de caminar con la distancia: 1 = un paso. `walk_px`:
+        lo que avanza el dibujo en un ciclo (dos pasos), si quien lo dibujó lo
+        dejó dicho; si no, un paso natural para su ancho."""
+        wp = self.anim.get("walk_px")
+        step = wp * float(self.anim.get("scale", 1.0)) / 2 if wp else self._cat_w * 0.45
+        self._walk_phase += abs(px) / max(4.0, step)
+
+    def _walk_frame(self, n):
+        """Los cuadros de «walk» son un ciclo entero: DOS pasos. Antes cada
+        cuadro duraba un paso y, con más de dos, los pies patinaban."""
+        return int(self._walk_phase * n / 2) % n if n > 1 else 0
+
     def _squash(self, sx, sy):
         self._sq_sx, self._sq_sy = sx, sy
 
@@ -91,10 +104,24 @@ class LiveAnimationMixin(CompanionMixin):
         self._lean += (self._lean_target - self._lean) * 0.4
         self._lean_target *= 0.7
         bsx, bsy, blean, bob = self._body_motion()
-        self._paintable.set_squash(round(self._sq_sx * bsx, 3),
-                                   round(self._sq_sy * bsy, 3))
-        self._paintable.set_lean(round(self._lean + blean, 2))
-        self._paintable.set_bob(round(bob, 3))
+        calm = (self._state in ("idle", "rest") and self._greet_ttl <= 0 and self._react_ttl <= 0
+                and abs(self._sq_sy - 1.0) < 0.01 and abs(self._lean) < 0.3)
+        self._pose_body(self._sq_sx * bsx, self._sq_sy * bsy, self._lean + blean, bob, calm)
+
+    def _pose_body(self, sx, sy, lean, bob=0.0, calm=False):
+        """Deforma el sprite en pasos que se vean: medio píxel de pantalla, o uno
+        entero en los movimientos lentos (respirar). Sin redondear, una mascota
+        quieta se redibujaba 16 veces por segundo, igual que caminando."""
+        if self.anim.get("drawn"):       # el movimiento ya va en sus cuadros
+            sx = sy = 1.0
+            lean = bob = 0.0
+        px = (1.0 if calm else 0.5) / self.get_scale_factor()
+        qw, qh = px / max(1, self._cat_w), px / max(1, self._cat_h)
+        qa = math.degrees(qh)                     # medio píxel en lo alto de la cabeza
+        self._paintable.set_squash(round((sx - 1.0) / qw) * qw + 1.0,
+                                   round((sy - 1.0) / qh) * qh + 1.0)
+        self._paintable.set_lean(round(lean / qa) * qa)
+        self._paintable.set_bob(round(bob / qh) * qh)
 
     # ── movimiento procedural de TODO el cuerpo ────────────────────────────
     def _body_motion(self):
@@ -144,6 +171,7 @@ class LiveAnimationMixin(CompanionMixin):
 
     def _ground_for_x(self, cx, cur_top):
         best = self._floor_y
+        cx += self._mon_x                # las ventanas vienen en coordenadas globales
         for (x0, x1, top) in self._platforms():
             if x0 - 4 <= cx <= x1 + 4:
                 gt = (top - self._mon_y) - self._cat_h
@@ -160,6 +188,7 @@ class LiveAnimationMixin(CompanionMixin):
                                            abs(gt - level) < abs(best - level)):
                 best = gt
 
+        cx += self._mon_x                # las ventanas vienen en coordenadas globales
         for (x0, x1, top) in self._platforms():
             if x0 <= cx <= x1:
                 consider((top - self._mon_y) - self._cat_h)
@@ -470,7 +499,7 @@ class LiveAnimationMixin(CompanionMixin):
         if (self._greet_cd > 0 or self._greet_ttl > 0 or
                 self._state in ("grab", "toss", "jump", "falling", "to_climb",
                                 "chase", "flee", "to_hide", "hidden", "count",
-                                "seek_sleep", "sleep")):
+                                "seek_sleep", "sleep", "wait")):
             return
         self.face_toward(other_cx)
         self._retreat_from = other_cx
@@ -489,6 +518,13 @@ class LiveAnimationMixin(CompanionMixin):
         if self._paused or self._dragging:
             return True
 
+        if self._pose == "walk" and self._state == "walk":
+            # con el paso, no por su lado: un redibujo en vez de dos y los pies
+            # no van con retraso
+            frames = self._frames_for("walk")
+            if frames:
+                self._index = self._walk_frame(len(frames))
+                self._paintable.set_texture(frames[self._index])
         self._apply_juice()
         self._check_boredom()
 
@@ -499,8 +535,7 @@ class LiveAnimationMixin(CompanionMixin):
         if self._state == "sleep":
             self._sleep_phase = getattr(self, "_sleep_phase", 0) + 1
             s = math.sin(self._sleep_phase * 0.10)
-            self._paintable.set_squash(1.05 - 0.03 * s, 0.90 + 0.05 * s)
-            self._paintable.set_lean(7.0)        # dormita inclinada
+            self._pose_body(1.05 - 0.03 * s, 0.90 + 0.05 * s, 7.0, calm=True)   # dormita inclinada
             return True
 
         # ── agarre del ratón (solo si la tocas 4 veces seguidas) ───────────
@@ -536,8 +571,7 @@ class LiveAnimationMixin(CompanionMixin):
                 self._dir = 1 if tx > self._x else -1
                 self._facing_left = self._dir < 0
                 nx = self._x + self._dir * self._speed
-                stride = max(8.0, self._cat_w * 0.45)
-                self._walk_phase += abs(self._speed) / stride
+                self._walk_on(self._speed)
                 self._set_position(max(0, nx), self._floor_y)
             return True
 
@@ -649,8 +683,7 @@ class LiveAnimationMixin(CompanionMixin):
                     nx, self._dir, self._facing_left = left, 1, False
                 elif nx >= right:
                     nx, self._dir, self._facing_left = right, -1, True
-            stride = max(8.0, self._cat_w * 0.45)
-            self._walk_phase += abs(self._dir * self._speed) / stride
+            self._walk_on(self._speed)
             center = nx + self._cat_w / 2
             support = self._support_at(center, self._y)
             if support is not None:

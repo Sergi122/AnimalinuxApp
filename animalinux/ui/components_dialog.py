@@ -1,7 +1,7 @@
 """
-Ventana «Complementos»: muestra qué funciones ya tienen todo lo que
-necesitan y, con un clic, descarga e instala lo que falta (ver
-core/components.py). «Instalar todo» los hace uno detrás de otro.
+Lo que algunas funciones necesitan descargar (recorte de fondo, vídeos,
+sonido): qué está listo y, con un clic, instalar lo que falta (ver
+core/components.py). Está en «Ajustes» y, en una ventana, donde hace falta.
 """
 import threading
 
@@ -13,116 +13,98 @@ from gi.repository import GLib, Gtk  # noqa: E402
 from ..core import components as comp  # noqa: E402
 from ..i18n import tr  # noqa: E402
 from . import guide_widgets as gw  # noqa: E402
+from . import kit  # noqa: E402
 
 
-class ComponentsWindow(Gtk.Window):
-    def __init__(self, app, parent=None, focus=None):
-        super().__init__(title=tr("Complementos"))
-        if parent is not None:
-            self.set_transient_for(parent)
-        self.app = app
-        gw.close_header(self)
-        self.set_default_size(560, 600)
-        self._rows = {}
-        self._busy = False
+class ComponentsBox(Gtk.Box):
+    """La lista, con su botón y su barra de progreso cada una."""
 
-        sc = Gtk.ScrolledWindow()
-        sc.set_vexpand(True)
-        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        for m in ("start", "end", "top", "bottom"):
-            getattr(box, f"set_margin_{m}")(18)
-        box.append(gw.note(tr("Lo que se puede ya viene dentro de la app. Lo demás se descarga e instala solo con un clic.")))
-        self._all = Gtk.Button(label=tr("⬇ Instalar todo lo que falta"))
-        self._all.add_css_class("suggested-action")
-        self._all.add_css_class("pill")
-        self._all.set_halign(Gtk.Align.START)
-        self._all.connect("clicked", lambda _b: self._install_many(
-            [c for c in comp.ORDER if comp.status(c) == "missing"]))
-        box.append(self._all)
+    def __init__(self):
+        super().__init__(orientation=kit.V, spacing=12)
+        self._rows, self._busy = {}, False
+        card = Gtk.Box(orientation=kit.V)
+        card.add_css_class("kit-group")
         for cid in comp.ORDER:
-            box.append(self._row(cid))
-        self._err = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self._err.add_css_class("dim-label")
-        box.append(self._err)
-        sc.set_child(box)
-        self.set_child(sc)
-        self._refresh()
-        if focus in self._rows and comp.status(focus) == "missing":
-            GLib.idle_add(lambda: (self._install_many([focus]), False)[1])
+            card.append(self._row(cid))
+        self.append(card)
+        self._err = kit.label("", "dim-label")
+        self._err.set_selectable(True)
+        self.append(self._err)
+        self.refresh()
 
     def _row(self, cid):
         title, desc, mb = comp.describe(cid)
-        fr = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        fr.add_css_class("card")
-        for m in ("start", "end", "top", "bottom"):
-            getattr(fr, f"set_margin_{m}")(2)
-        top = Gtk.Box(spacing=8)
-        lb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        lb.set_hexpand(True)
-        t = Gtk.Label(label=title, xalign=0)
-        t.add_css_class("heading")
-        lb.append(t)
-        d = Gtk.Label(label=desc, xalign=0, wrap=True)
-        d.add_css_class("dim-label")
-        lb.append(d)
-        st = Gtk.Label(xalign=0)
-        lb.append(st)
-        top.append(lb)
-        btn = Gtk.Button(label=tr("Instalar (~{mb} MB)", mb=mb))
-        btn.set_valign(Gtk.Align.CENTER)
-        btn.add_css_class("suggested-action")
-        btn.connect("clicked", lambda _b, c=cid: self._install_many([c]))
-        top.append(btn)
-        fr.append(top)
-        bar = Gtk.ProgressBar(show_text=True)
-        bar.set_visible(False)
-        fr.append(bar)
-        self._rows[cid] = (st, btn, bar)
-        return fr
+        state = kit.label("", "dim-label", wrap=False)
+        btn = kit.button(tr("Instalar ({mb} MB)", mb=mb), lambda: self.install([cid]), css=("pill", "suggested-action"))
+        end = Gtk.Box(spacing=10)
+        end.append(state)
+        end.append(btn)
+        v = Gtk.Box(orientation=kit.V)
+        v.add_css_class("kit-row")
+        r = kit.row(title, desc, end)
+        r.remove_css_class("kit-row")
+        v.append(r)
+        bar = Gtk.ProgressBar(show_text=True, visible=False, margin_top=8)
+        v.append(bar)
+        self._rows[cid] = (state, btn, bar)
+        return v
 
-    def _refresh(self):
-        missing = 0
-        for cid, (st, btn, bar) in self._rows.items():
+    def refresh(self):
+        for cid, (state, btn, _bar) in self._rows.items():
             s = comp.status(cid)
-            st.set_text({"ok": tr("✅ Listo"), "missing": tr("⬇ Falta instalar"),
-                         "unsupported": tr("— No disponible en este sistema")}[s])
-            btn.set_visible(s == "missing" and not self._busy)
-            missing += s == "missing"
-        self._all.set_visible(missing > 0 and not self._busy)
+            state.set_text({"ok": tr("✅ Listo"), "missing": "",
+                            "unsupported": tr("No disponible en este sistema")}[s])
+            btn.set_visible(s == "missing")
+            btn.set_sensitive(not self._busy)
 
-    def _install_many(self, cids):
+    def install(self, cids):
         if self._busy or not cids:
             return
         self._busy = True
         self._err.set_text("")
-        self._refresh()
+        self.refresh()
+
+        def progress(bar, text, frac):
+            bar.set_visible(True)
+            bar.set_text(f"{text}  {int(frac * 100)} %" if frac is not None else text)
+            bar.pulse() if frac is None else bar.set_fraction(max(0.0, min(1.0, frac)))
+            return False
 
         def work():
             errs = []
             for cid in cids:
-                st, _btn, bar = self._rows[cid]
-                GLib.idle_add(lambda b=bar: (b.set_visible(True), b.set_text(tr("Empezando…")), False)[2])
-
-                def prog(text, frac, bar=bar):
-                    def ui():
-                        bar.set_text(f"{text}  {int(frac * 100)} %" if frac is not None else text)
-                        if frac is None:
-                            bar.pulse()
-                        else:
-                            bar.set_fraction(max(0.0, min(1.0, frac)))
-                        return False
-                    GLib.idle_add(ui)
+                bar = self._rows[cid][2]
+                GLib.idle_add(progress, bar, tr("Empezando…"), None)
                 try:
-                    comp.install(cid, prog)
+                    comp.install(cid, lambda text, frac, bar=bar: GLib.idle_add(progress, bar, text, frac))
                 except Exception as e:  # noqa: BLE001
                     errs.append(f"{comp.describe(cid)[0]}: {e}")
-                GLib.idle_add(lambda b=bar: (b.set_visible(False), False)[1])
-            GLib.idle_add(self._done, errs)
+                GLib.idle_add(bar.set_visible, False)
+            GLib.idle_add(done, errs)
+
+        def done(errs):
+            self._busy = False
+            self._err.set_text("\n".join(errs))
+            self.refresh()
+            return False
         threading.Thread(target=work, daemon=True).start()
 
-    def _done(self, errs):
-        self._busy = False
-        self._err.set_text("\n".join(errs))
-        self._refresh()
-        return False
+
+class ComponentsWindow(Gtk.Window):
+    """La misma lista en una ventana: la abre quien necesita una de ellas."""
+
+    def __init__(self, app, parent=None, focus=None):
+        super().__init__(title=tr("Falta descargar algo"), transient_for=parent, modal=True)
+        self.app = app
+        gw.close_header(self)
+        self.set_default_size(620, 420)
+        box = Gtk.Box(orientation=kit.V, spacing=14)
+        for m in ("start", "end", "top", "bottom"):
+            getattr(box, f"set_margin_{m}")(22)
+        box.append(kit.label(tr("Esto se descarga e instala solo, una vez. Pulsa «Instalar» en lo que necesites.")))
+        self.list = ComponentsBox()
+        box.append(self.list)
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, child=box)
+        self.set_child(sc)
+        if focus in comp.ORDER and comp.status(focus) == "missing":
+            GLib.idle_add(lambda: (self.list.install([focus]), False)[1])

@@ -16,7 +16,7 @@ elif command -v zypper &>/dev/null; then
 else
     echo "!! No reconozco tu gestor de paquetes (pacman/apt/dnf/zypper)."
     echo "   Instala manualmente: python3, gi (PyGObject), GTK4, Pillow,"
-    echo "   python-xlib, y opcionalmente libwnck y libayatana-appindicator."
+    echo "   python-xlib, y opcionalmente libayatana-appindicator."
 fi
 
 echo ">> Instalando dependencias del sistema ($PKG_MGR)..."
@@ -37,13 +37,11 @@ case "$PKG_MGR" in
                 }
             fi
         fi
-        pacman -Qi libwnck3 &>/dev/null || sudo pacman -S --needed --noconfirm libwnck3 || true
         ;;
     apt)
         sudo apt update
         sudo apt install -y python3 python3-gi python3-gi-cairo \
-            gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy python3-xlib ffmpeg \
-            gir1.2-wnck-3.0
+            gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy python3-xlib ffmpeg
         echo ">> Ícono de bandeja (appindicator)..."
         sudo apt install -y gir1.2-ayatanaappindicator3-0.1 || {
             echo "!! No encontré gir1.2-ayatanaappindicator3-0.1 en tus repos"
@@ -60,7 +58,7 @@ case "$PKG_MGR" in
     dnf)
         sudo dnf install -y python3 python3-gobject python3-cairo \
             python3-pip gtk4 python3-pillow python3-numpy python3-xlib ffmpeg \
-            libappindicator-gtk3 libwnck3
+            libappindicator-gtk3
         echo ">> gtk4-layer-shell (Hyprland, Sway y KDE Plasma en Wayland)..."
         sudo dnf install -y gtk4-layer-shell || {
             echo "!! No encontré gtk4-layer-shell en tus repos."
@@ -70,7 +68,7 @@ case "$PKG_MGR" in
         ;;
     zypper)
         sudo zypper install -y python3 python3-gobject python3-gobject-cairo \
-            python3-pip gtk4 python3-Pillow python3-numpy python3-xlib ffmpeg libwnck3
+            python3-pip gtk4 python3-Pillow python3-numpy python3-xlib ffmpeg
         echo ">> gtk4-layer-shell (Hyprland, Sway y KDE Plasma en Wayland)..."
         sudo zypper install -y gtk4-layer-shell || {
             echo "!! No encontré gtk4-layer-shell en tus repos."
@@ -123,9 +121,11 @@ echo "   -> ${FLOOR_OFFSET}px libres abajo (barra de tareas u otro panel)"
 python3 -c "from animalinux import settings; settings.set_val('floor_offset_px', $FLOOR_OFFSET)"
 
 echo ">> Instalando el motor del recorte de fondo con IA (onnxruntime)..."
-pip install --user --break-system-packages onnxruntime || {
+# --no-deps: solo hace falta numpy, que ya está. Con sus dependencias, pip pone un protobuf
+# nuevo en ~/.local que tapa el del sistema y rompe otros programas (Warpinator en Mint...)
+pip install --user --break-system-packages --no-deps onnxruntime || {
     echo "!! No se pudo instalar onnxruntime. No pasa nada: la app lo instala"
-    echo "   sola la primera vez que uses el recorte con IA (o en «Complementos»)."
+    echo "   sola la primera vez que uses el recorte con IA (o en Ajustes → Descargas opcionales)."
 }
 
 
@@ -167,6 +167,6 @@ case ":$PATH:" in
 esac
 echo ""
 echo "   Lo que falte (recorte de fondo, ffmpeg, mpv) se instala con un clic"
-echo "   desde el botón «Complementos» de la app."
+echo "   desde la app: Ajustes → Descargas opcionales."
 echo ""
 echo "   Si 'animalinux' no se encuentra, añade ~/.local/bin al PATH."

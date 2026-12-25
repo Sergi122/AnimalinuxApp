@@ -18,13 +18,15 @@ muestra su dibujo. El cuerpo es Live2D, que no tiene motor libre para Linux:
 se usa cover.png como cuadro quieto (la pata de la tecla tapa la levantada).
 
 También vale la carpeta «models» entera (standard/, keyboard/, gamepad/):
-importa uno por modelo.
+importa uno por modelo. El de mando trae un dibujo por botón (South.png,
+DpadUp.png…) y se mueve con tu mando de juego (ver core/gamepad.py).
 """
 import shutil
 from pathlib import Path
 
 from PIL import Image
 
+from . import paths
 from .i18n import tr
 
 KEY_DIRS = ("left-keys", "right-keys")
@@ -40,32 +42,26 @@ def _res(folder):
 
 
 def _candidates(folder):
-    folder = Path(folder)
-    if _res(folder):
-        return [folder]
-    if not folder.is_dir():
-        return []
-    return [d for d in sorted(folder.iterdir()) if d.is_dir() and _res(d)]
+    return paths.find_dirs(folder, _res)
 
 
-def is_gamepad(model):
-    """El modelo «gamepad» dibuja botones de mando (DpadUp, South…), no
-    teclas: AnimaLinux solo escucha teclado y mouse, así que nunca se movería."""
-    from .core.counter import KEY_NAMES
+def _usable(model):
+    """¿Sus dibujos son de teclas o de botones que la app conoce?"""
+    from .core.counter import KEY_NAMES, PAD_NAMES
     res = _res(model)
-    known = set(KEY_NAMES.values())
-    stems = {f.stem for kd in KEY_DIRS if (res / kd).is_dir() for f in (res / kd).glob("*.png")}
-    return bool(stems) and not (stems & known)
+    known = {n.lower() for n in (*KEY_NAMES.values(), *PAD_NAMES.values())}
+    stems = {f.stem.lower() for kd in KEY_DIRS if (res / kd).is_dir() for f in (res / kd).glob("*.png")}
+    return not stems or bool(stems & known)
 
 
 def models(folder):
-    """Carpetas de modelo (de teclado) dentro de folder (ella misma o sus hijas)."""
-    return [d for d in _candidates(folder) if not is_gamepad(d)]
+    """Carpetas de modelo dentro de folder (ella misma o sus hijas)."""
+    return [d for d in _candidates(folder) if _usable(d)]
 
 
 def skipped(folder):
-    """Modelos que se dejan fuera (los de mando)."""
-    return [d for d in _candidates(folder) if is_gamepad(d)]
+    """Modelos que se dejan fuera (sus teclas no se reconocen)."""
+    return [d for d in _candidates(folder) if not _usable(d)]
 
 
 def is_bongocat(folder):
@@ -239,7 +235,6 @@ def _close_head_outline(cover, base, arc, pink, box, side):
 
 def _import_one(library, model, fps=8, name=None):
     from .core import counter as _counter
-    from .core import image_processor as importer
     res = _res(model)
     base = res / "cover.png"
     if not base.is_file():
@@ -265,7 +260,6 @@ def _import_one(library, model, fps=8, name=None):
             layer.save(fd / pose / "frame_0000.png")
             extra_poses.append(pose)
     im.save(fd / "frame_0000.png")
-    importer.ensure_flipped(fd)
     keys = fd / _counter.KEYS_DIR
     keys.mkdir(exist_ok=True)
     names = []
@@ -300,6 +294,6 @@ def import_bongocat(library, folder, fps=8, name=None):
     found = models(folder)
     if not found:
         if skipped(folder):
-            raise RuntimeError(tr("Ese modelo de BongoCat es para mando (gamepad); AnimaLinux solo escucha el teclado y el mouse."))
+            raise RuntimeError(tr("No se reconoce ninguna tecla en ese modelo de BongoCat."))
         raise RuntimeError(tr("No es un modelo de BongoCat."))
     return [_import_one(library, m, fps, name if len(found) == 1 else None) for m in found]

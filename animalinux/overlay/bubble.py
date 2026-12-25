@@ -20,7 +20,9 @@ gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GLib, Pango, PangoCairo  # noqa: E402
 
-_FONT = "Sans Bold 11"
+from ..backends import current as backend  # noqa: E402
+
+_FONT = f"{backend.FONT} Bold 11"
 _MAX_W = 220          # ancho máximo del texto antes de partir la línea
 
 
@@ -117,8 +119,8 @@ def render(text, kind="speech"):
     return _to_texture(surf), W, H, anchor
 
 
-_COUNTER_FONT = "Sans Bold 10"
-_KEY_FONT = "Sans Bold 12"
+_COUNTER_FONT = f"{backend.FONT} Bold 10"
+_KEY_FONT = f"{backend.FONT} Bold 12"
 _KEY_H = 30             # alto reservado para la tecla (siempre: el cartel no salta)
 
 

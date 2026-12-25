@@ -9,6 +9,7 @@
   deformando el personaje) y se anclan abajo al centro.
 - Con BAKE=True las texturas se reducen a la resolución a la que se muestran (menos RAM/GPU).
 """
+import hashlib
 from pathlib import Path
 
 from gi.repository import Gdk, GLib
@@ -22,12 +23,14 @@ PRELOAD = ("idle", "walk", "jump",   # se cargan en segundo plano tras arrancar
 
 class PoseLoaderMixin:
     BAKE = True
+    _crop_box = None
 
     # ---------- carga ----------
     def _load_poses(self):
         base = Path(self._frames_dir)
         self._poses = {}
         self._pose_dirs = {}
+        self._tex_seen = {}         # huella del PNG -> textura
         self._base_size = None
         # resolución de las texturas: si la mascota se muestra a menos del 100 % no tiene sentido
         # guardar los píxeles originales; se reducen una vez (LANCZOS) y el paintable compensa.
@@ -76,9 +79,24 @@ class PoseLoaderMixin:
                 self._base_size = Image.open(str(normals[0])).size
             except Exception:  # noqa: BLE001
                 self._base_size = None
-        normal = [t for t in (self._load_texture(p) for p in normals) if t]
+        normal = []
+        for p in normals:
+            tex = self._shared_texture(p)
+            if tex:
+                normal.append(tex)
         if normal:
             self._poses[name] = {"normal": normal}
+
+    def _shared_texture(self, path):
+        """Los cuadros iguales comparten textura: ocupan una vez y, al pasar de
+        uno a otro, no hay nada que redibujar (1 de cada 5 estaba repetido)."""
+        try:
+            key = hashlib.md5(path.read_bytes(), usedforsecurity=False).digest()
+        except OSError:
+            return None
+        if key not in self._tex_seen:
+            self._tex_seen[key] = self._load_texture(path)
+        return self._tex_seen[key]
 
     def _frames_for(self, pose):
         if pose in self._pose_dirs:

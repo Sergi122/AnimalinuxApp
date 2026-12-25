@@ -34,6 +34,23 @@ class MascotWindow(_base.MascotWindow):
         super().__init__(app, anim, frames_dir, on_moved)
         self.connect("map", lambda *_: GLib.idle_add(self._init_native))
 
+    def present(self):
+        """Solo enseñarla: el present() de GTK pide además el foco (SetFocus)
+        y se lo quitaba a la ventana de la app en la que estabas escribiendo."""
+        self.set_visible(True)
+
+    def do_show(self):
+        """GTK enseña las ventanas activándolas (SW_SHOWNORMAL no hace caso de
+        WS_EX_NOACTIVATE): aparecía una mascota y lo que estabas escribiendo
+        dejaba de llegar a tu programa. Se enseña antes, ya en su sitio y sin
+        activar; si ya está a la vista, GTK no lo vuelve a hacer."""
+        self.realize()                  # aquí nace la ventana de Windows
+        h = win32.hwnd_from_gtk(self)
+        if h is not None:
+            win32.make_overlay_window(h)
+            win32.show_without_focus(h, *self._native_pos())
+        _base.MascotWindow.do_show(self)
+
     # ---- posición: nunca fuera de la pantalla ----
     def _set_position(self, x, y):
         """Las posiciones guardadas pueden venir de otra resolución o monitor
@@ -59,11 +76,14 @@ class MascotWindow(_base.MascotWindow):
         self._update_input_region()
         return False
 
+    def _native_pos(self):
+        return (int((self._mon_x + self._x - self._pad) * self._k),
+                int((self._mon_y + self._y - self._pad) * self._k))
+
     def _move_x11(self):          # mismo nombre: la clase base lo llama
         if self._hwnd is None:
             return
-        pos = (int((self._mon_x + self._x - self._pad) * self._k),
-               int((self._mon_y + self._y - self._pad) * self._k))
+        pos = self._native_pos()
         if pos == self._xpos:
             return                 # sin cambio: ni una llamada al sistema
         self._xpos = pos
@@ -105,18 +125,11 @@ class MascotWindow(_base.MascotWindow):
         if p is not None:
             self._on_grab_motion(None, p[0] - self._mon_x, p[1] - self._mon_y)
 
-    # ---- suelo: encima de la barra de tareas ----
-    def _refresh_floor_offset(self):
-        try:
-            _x, y, _w, h = win32.work_area()
-            gap = int(self._screen_h - (y + h) / self._k)
-        except Exception:  # noqa: BLE001
-            return
-        if not 0 <= gap <= 120:
-            return
-        if gap != self._floor_offset_y:
-            self._floor_offset_y = gap
-            if self.mode == "life" and self._floor_y:
-                hgt = int(self.anim.get("height", 100) * self.anim.get("scale", 1.0))
-                self._floor_y = max(0, self._screen_h - gap - hgt)
-                self._ground_y = self._floor_y
+    # ---- suelo: encima de la barra de tareas (o de la de otra shell) ----
+    def _measure_insets(self, x, y, w, h):
+        k = self._k
+        ins = win32.monitor_insets((x + w / 2) * k, (y + h / 2) * k)
+        if ins is None:
+            return None
+        l, t, r, b = (int(v / k) for v in ins)
+        return (l, t, r, b) if min(l, t, r, b) >= 0 and l + r < w / 3 and t + b < h / 3 else None

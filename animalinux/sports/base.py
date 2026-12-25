@@ -8,7 +8,7 @@ pantalla chica y en una grande.
 """
 import math
 import random
-import time
+import time  # noqa: F401  (las pruebas le cambian la hora por aquí)
 from pathlib import Path
 
 import cairo
@@ -16,6 +16,7 @@ from gi.repository import GLib
 
 from ..i18n import tr, N_
 from ..overlay.clock import Clock
+from .help import END_S, THEY, YOU, Help, gs, words
 
 TICK_MS = 33
 ASSETS = Path(__file__).resolve().parent.parent / "ui" / "assets" / "toys"
@@ -41,18 +42,44 @@ def ballistic(x0, y0, x1, y1, apex_y, g):
     return (x1 - x0) / t, vy, t
 
 
+def rebound(vx, vy, w, nx, ny, e, mu, a=0.6):
+    """Bote de una pelota contra una superficie quieta, contando su giro.
+
+    (nx, ny) apunta de la superficie hacia la pelota. De lo que llega contra
+    ella vuelve una fracción `e`; a lo largo, el roce (como mucho `mu` veces
+    el golpe) frena el resbalón y lo convierte en giro: por eso tras botar la
+    pelota va algo más lenta y girando. `w` es lo rápido que gira medido en su
+    piel (px/tick, positivo como las agujas del reloj) y `a` lo hueca que es
+    (2/3 una de ping-pong). Un bote NUNCA da velocidad."""
+    vn = -(vx * nx + vy * ny)
+    if vn <= 0:
+        return vx, vy, w
+    tx, ty = -ny, nx
+    vt = vx * tx + vy * ty
+    grip = mu * (1 + e) * vn
+    j = max(-grip, min(grip, (vt - w) * a / (1 + a)))
+    out, slide = vn * e, vt - j
+    if out * out + slide * slide > vn * vn + vt * vt:      # con mucho efecto: como mucho, la que traía
+        slide = math.copysign(math.sqrt(vn * vn + vt * vt - out * out), slide)
+    return nx * out + tx * slide, ny * out + ty * slide, w + j / a
+
+
 class Ball:
     def __init__(self, kind, r):
         self.kind = kind
         self.r = r
         self.x = self.y = 0.0
         self.vx = self.vy = 0.0
-        self.spin = 0.0
+        self.spin = 0.0                 # ángulo dibujado (grados)
+        self.w = 0.0                    # giro (ver rebound)
         self.held = False
         try:
             self.img = cairo.ImageSurface.create_from_png(str(ASSETS / kind / "frame_0000.png"))
         except Exception:  # noqa: BLE001
             self.img = None
+
+    def turn(self):
+        self.spin = (self.spin + math.degrees(self.w / max(1.0, self.r))) % 360
 
     def draw(self, cr):
         if self.img is None:
@@ -241,12 +268,10 @@ class Ring:
         return now > self.t_hit + self.WINDOW
 
 
-class Match:
-    """Base de los tres deportes."""
+class Match(Help):
+    """Base de los deportes (lo que explica cómo se juega está en `Help`)."""
     SPORT = ""
     BALL = "soccer"
-    HOWTO = ""
-    HOWTO2 = None   # segunda línea opcional de «cómo se juega»
     FOOT = 14            # radio de tu «pie» (el cursor), en px a 1080p
     # ¿se puede tocar el balón cuando está por encima del límite de altura de
     # tu cursor? (en básquet y fútbol no: el cursor no llega y lo «bajaría»)
@@ -278,8 +303,9 @@ class Match:
         self.mvx = self.mvy = 0.0      # velocidad del mouse (px/tick)
         self.pressed = False
         self.msgs = []                 # (texto, hasta, color, x, y, tamaño)
-        self.t0 = time.monotonic()
+        self.t0 = self.clock()
         self.over = False
+        self.stopped = False
         self.result = None
         self.pause_until = 0.0
         self.tick_id = None
@@ -309,15 +335,10 @@ class Match:
                                      "press": self._press, "release": self._release,
                                      "key": self._key, "scroll": self.on_scroll})
         self.pitch.present()
-        # cómo se juega (4 s, sin pausar el partido)
-        if self.HOWTO:
-            self.say(tr(self.HOWTO), 4.5, (1, 1, 1), y=self.H * 0.42, size=0.62)
-            self.say(tr("Mientras dura el partido el mouse es tuyo para jugar · Esc para salir"),
-                     4.5, (0.8, 0.85, 1), y=self.H * 0.42 + 40 * self.S, size=0.5)
-            if self.HOWTO2:
-                self.say(tr(self.HOWTO2), 4.5, (1, 0.9, 0.6), y=self.H * 0.42 + 76 * self.S, size=0.5)
+        for p in self.players:               # en su sitio mientras se lee la tarjeta
+            p.apply()
+        self._intro()
         self.tick_id = Clock.get().every(TICK_MS, self._tick)
-        self._confine()
 
     def _confine(self, on=True):
         """Donde el sistema lo permite (Windows), el cursor queda ENCERRADO en
@@ -338,6 +359,10 @@ class Match:
             pass
 
     def stop(self):
+        """Cierra la cancha (una sola vez)."""
+        if self.stopped:
+            return
+        self.stopped, self.card = True, None
         if self.tick_id:
             Clock.get().cancel(self.tick_id)
             self.tick_id = None
@@ -365,11 +390,14 @@ class Match:
     CURSOR_MAX_X = None
 
     def _motion(self, x, y):
+        if self.card:                       # leyendo una tarjeta, el cursor va suelto
+            self.mouse = (x, y)
+            return self._card_hover(x, y)
         lim = self.cursor_limit()
         top = self.limit_y                  # tu cursor juega en la mitad de abajo
-        out = False
+        out = side = False
         if lim is not None and x > lim:
-            x, out = lim - 4, True          # no pasa al campo rival
+            x, out, side = lim - 4, True, True      # no pasa al campo rival
         if y < top:
             y, out = top + 4, True          # ni sube de la mitad de la pantalla
         if out and not getattr(self, "_warping", False):
@@ -380,6 +408,7 @@ class Match:
             except Exception:  # noqa: BLE001
                 pass
             GLib.timeout_add(30, self._unwarp)
+            self._bump(x, y, side)
         self.mouse = (x, y)
 
     @property
@@ -400,9 +429,11 @@ class Match:
 
     def _press(self, x, y, button):
         self.mouse = (x, y)
-        if self._exit_hit(x, y):
-            self.finish(abandon=True)
-            return
+        if self.card:
+            return self._card_press(x, y)
+        hit = self._button_at(x, y)
+        if hit:
+            return hit.fn()
         self.pressed = True
         self.on_press(x, y)
 
@@ -412,8 +443,13 @@ class Match:
         self.on_release(x, y)
 
     def _key(self, name):
+        if self.card:
+            return self._card_key(name)
         if name == "Escape":
-            self.finish(abandon=True)
+            self._leave()
+            return True
+        if name in ("question", "F1"):
+            self._show_rules()
             return True
         return False
 
@@ -422,21 +458,13 @@ class Match:
         ventana de la cancha bajo su barra superior; ver PitchWindow.dy)."""
         return self.pitch.dy if self.pitch is not None else 0
 
-    def _exit_rect(self):
-        """Botón «Terminar partido»: arriba al centro, bajo el marcador."""
-        s = self.S
-        w, h = 200 * s, 34 * s
-        return (self.W / 2 - w / 2, self._top() + 14 * s + 64 * s + 34 * s, w, h)
-
-    def _exit_hit(self, x, y):
-        ex, ey, ew, eh = self._exit_rect()
-        return ex <= x <= ex + ew and ey <= y <= ey + eh
-
     # ── tick ──────────────────────────────────────────────────────────────
     def _tick(self):
+        if self.card:
+            return self._card_tick()
         if self.over:
             return False
-        now = time.monotonic()
+        now = self.clock()
         if self.mouse is not None:
             if self.mouse_prev is not None:
                 self.mvx = self.mouse[0] - self.mouse_prev[0]
@@ -445,6 +473,8 @@ class Match:
         try:
             if now >= self.pause_until:
                 self.update(now)
+            else:
+                self.loose(self.ball)
             for p in self.players:
                 p.physics(1.3 * self.S)
                 p.apply()
@@ -452,6 +482,7 @@ class Match:
             import traceback
             traceback.print_exc()
         self.msgs = [m for m in self.msgs if m[1] > now]
+        self._think(now)
         self._ticks = getattr(self, "_ticks", 0) + 1
         if self._ticks % 30 == 0:
             self._confine()          # Windows suelta el cursor si cambia la ventana activa
@@ -468,23 +499,29 @@ class Match:
         return "medium"
 
     def remaining(self):
-        return self.minutes * 60 - (time.monotonic() - self.t0)
+        return self.minutes * 60 - (self.clock() - self.t0)
 
     def point(self, who, label, pause=1.6):
         before = self._lead()
         won = self.award(who)
         self._react(who, before, self._lead())
         self.say(label, pause, (1, .85, .3) if who == "you" else (1, .45, .5))
+        whose = self.point_line(who)
+        if whose:                            # el cartel dice por qué; esta línea, para quién
+            self.say(whose, pause, YOU if who == "you" else THEY, size=0.62)
         for p in self.rivals:
             (p.celebrate if who == "pets" else p.sulk)()
         if self.helper:
             (self.helper.celebrate if who == "you" else self.helper.sulk)()
-        self.pause_until = time.monotonic() + pause
+        self.pause_until = self.clock() + pause
         if won:
             GLib.timeout_add(int(pause * 1000), lambda: (self.finish(), False)[1])
 
     def points_for(self, who):
         return 1
+
+    def point_line(self, who):
+        return tr("Punto para ti") if who == "you" else tr("Punto para las rivales")
 
     # ── lo que dicen las mascotas cuando hay punto ────────────────────────
     CHEER = (N_("¡Así se hace!"), N_("¡Genial!"), N_("¡Toma!"), N_("¡Bien hecho, equipo!"),
@@ -645,7 +682,7 @@ class Match:
             talkers.append(random.choice(self.rivals))
         if self.helper:
             talkers.append(self.helper)
-        now = time.monotonic()
+        now = self.clock()
         self.bubbles = [bb for bb in getattr(self, "bubbles", []) if bb[0] not in talkers]
         for i, p in enumerate(talkers):
             mates = self._mates(p)
@@ -669,7 +706,7 @@ class Match:
         return tr(rnd.choice(pool))
 
     def _final_bubbles(self):
-        now = time.monotonic()
+        now = self.clock()
         talkers = list(self.rivals[:2]) + ([self.helper] if self.helper else [])
         self.bubbles = []
         for i, p in enumerate(talkers):
@@ -679,17 +716,14 @@ class Match:
                 self.bubbles.append((p, text, now + 3.0 + 0.2 * i))
 
     def _draw_bubbles(self, cr):
-        now = time.monotonic()
+        now = self.clock()
         self.bubbles = [bb for bb in getattr(self, "bubbles", []) if bb[2] > now]
         s = self.S
         for p, text, until in self.bubbles:
             alpha = min(1.0, (until - now) / 0.35)
             px = 22 * s
-            cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(px)
-            ext = cr.text_extents(text)
             pad = 12 * s
-            bw, bh = ext.x_advance + 2 * pad, px + 2 * pad
+            bw, bh = gs.st.measure(text, px, True)[0] + 2 * pad, px + 2 * pad
             tail = 12 * s
             cx = min(max(p.cx, bw / 2 + 6), self.W - bw / 2 - 6)
             by = max(self._top() + 90 * s, p.y - bh - tail - 4 * s)
@@ -707,10 +741,7 @@ class Match:
             cr.set_source_rgba(0.1, 0.08, 0.16, 0.55 * alpha)
             cr.set_line_width(max(1.5, 2 * s))
             cr.stroke()
-            cr.move_to(cx - ext.x_advance / 2, by + pad + px * 0.8)
-            cr.set_source_rgba(0.1, 0.08, 0.16, alpha)
-            cr.show_text(text)
-            cr.new_path()
+            words(cr, text, cx, by + bh / 2, px, (0.1, 0.08, 0.16), alpha, outline=False)
 
     def award(self, who):
         """Suma el punto; True si con él se gana el partido (los deportes con
@@ -725,22 +756,17 @@ class Match:
         self._confine(False)             # el cursor vuelve a ser libre ya
         y, p = self.score["you"], self.score["pets"]
         self.result = "abandon" if abandon else ("win" if y > p else "lose" if p > y else "draw")
-        if not abandon:
-            text = {"win": tr("¡Ganaste! {a} – {b}", a=y, b=p),
-                    "lose": tr("Ganaron las mascotas {b} – {a}", a=y, b=p),
-                    "draw": tr("Empate {a} – {b}", a=y, b=p)}[self.result]
-            self.say(text, 3.5, (1, 1, 1), size=1.4)
-            self._final_bubbles()
-            for pl in self.rivals:
-                (pl.celebrate if self.result == "lose" else pl.sulk)(90)
-            if self.pitch is not None:
-                self.pitch.redraw()
-            GLib.timeout_add(3200, lambda: (self.stop(), False)[1])
-        else:
-            self.stop()
+        if abandon:
+            return self.stop()
+        self.msgs = []
+        self._final_bubbles()
+        for pl in self.rivals:
+            (pl.celebrate if self.result == "lose" else pl.sulk)(90)
+        if self.pitch is not None:
+            self._open_card("end", END_S)
 
     def say(self, text, secs=1.5, color=(1, 1, 1), x=None, y=None, size=1.0):
-        self.msgs.append((text, time.monotonic() + secs, color, x, y, size))
+        self.msgs.append((text, self.clock() + secs, color, x, y, size))
 
     def mouse_push(self, b, cap, k=1.15):
         """El cursor es un «pie» redondo (invisible): empuja el balón, nunca
@@ -749,7 +775,7 @@ class Match:
         El choque es de un círculo que BARRE el camino del cursor en este tick
         (de la posición anterior a la actual): un movimiento rápido no
         atraviesa el balón sin tocarlo."""
-        if self.mouse is None or b.held or time.monotonic() < getattr(self, "no_push_until", 0):
+        if self.mouse is None or b.held or self.clock() < getattr(self, "no_push_until", 0):
             return False
         if not self.ball_reachable(b):
             return False
@@ -798,6 +824,40 @@ class Match:
         b.y = min(max(b.y, b.r), self.F - b.r)
         return True
 
+    # ── botes: suelo, paredes y techo de la pantalla ──────────────────────
+    FLOOR_E = 0.6            # lo que rebota en el suelo
+    WALL_E = 0.6             # y en las paredes y el techo
+    MU = 0.4                 # roce
+    HOLLOW = 0.6
+    ROLL = 0.985             # rodando por el suelo se va parando
+
+    def box_bounce(self, b, floor=True):
+        """Botes de la pelota en los bordes de la pantalla."""
+        r = b.r
+        for nx, ny, deep, e in ((1, 0, r - b.x, self.WALL_E), (-1, 0, b.x + r - self.W, self.WALL_E),
+                                (0, 1, r - b.y, self.WALL_E), (0, -1, b.y + r - self.F if floor else -1, self.FLOOR_E)):
+            if deep < 0 or (deep == 0 and ny >= 0):
+                continue
+            b.x += nx * deep
+            b.y += ny * deep
+            if ny < 0 and 0 <= b.vy < 4 * self.g:           # ya no bota: rueda
+                b.vy = 0.0
+                b.vx *= self.ROLL
+                b.w = b.vx
+            else:
+                b.vx, b.vy, b.w = rebound(b.vx, b.vy, b.w, nx, ny, e, self.MU, self.HOLLOW)
+
+    def loose(self, b):
+        """Mientras se celebra un punto la pelota sigue su camino: bota y rueda
+        (antes se quedaba congelada en el aire o pegada a la pared)."""
+        if b.held:
+            return
+        b.vy += self.g
+        b.x += b.vx
+        b.y += b.vy
+        self.box_bounce(b)
+        b.turn()
+
     # ── a implementar por cada deporte ────────────────────────────────────
     def setup(self):
         pass
@@ -830,17 +890,23 @@ class Match:
         self.draw_field(cr)
         if not self.REACH_ABOVE_LIMIT:
             self._draw_limit(cr)
-        self.ball.draw(cr)
-        self.draw_extra(cr)
         self._draw_board(cr)
-        self._draw_exit(cr)
+        self._draw_help(cr)
+        self.ball.draw(cr)                   # nada de lo escrito va por delante del balón
+        self.draw_extra(cr)
+        if self.card:
+            self._dim(cr)
         self._draw_bubbles(cr)
-        now = time.monotonic()
-        for i, (text, until, color, x, y, size) in enumerate(self.msgs):
-            alpha = min(1.0, (until - now) / 0.4)
-            self._text(cr, text, x if x is not None else self.W / 2,
-                       y if y is not None else self.H * 0.32 + i * 46 * self.S,
-                       34 * self.S * size, color, alpha)
+        if self.card:
+            return self._draw_card(cr)
+        now, row = self.clock(), 0
+        for text, until, color, x, y, size in self.msgs:
+            px = 34 * self.S * size
+            if y is None:                    # los carteles sin sitio van uno debajo de otro
+                y, row = self.H * 0.32 + row * 46 * self.S, row + 1
+            half = gs.st.measure(text, px, True)[0] / 2 + 8
+            x = self.W / 2 if x is None or half > self.W / 2 else min(max(x, half), self.W - half)
+            self._text(cr, text, x, y, px, color, min(1.0, (until - now) / 0.4))
 
     def draw_extra(self, cr):
         pass
@@ -859,20 +925,8 @@ class Match:
         cr.set_dash([])
 
     def _text(self, cr, text, x, y, px, color=(1, 1, 1), alpha=1.0, outline=True):
-        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(px)
-        ext = cr.text_extents(text)
-        tx, ty = x - ext.width / 2 - ext.x_bearing, y
-        if outline:
-            cr.move_to(tx, ty)
-            cr.text_path(text)
-            cr.set_source_rgba(0.08, 0.06, 0.12, 0.85 * alpha)
-            cr.set_line_width(max(3, px / 7))
-            cr.stroke()
-        cr.move_to(tx, ty)
-        cr.set_source_rgba(color[0], color[1], color[2], alpha)
-        cr.show_text(text)
-        cr.new_path()          # que el siguiente trazo no arranque desde el texto
+        """Texto centrado en `x`, con la línea de base en `y`."""
+        return words(cr, text, x, y - 0.36 * px, px, color, alpha, outline)
 
     def _round_rect(self, cr, x, y, w, h, r):
         cr.new_sub_path()
@@ -883,8 +937,10 @@ class Match:
         cr.close_path()
 
     def _draw_board(self, cr):
+        """Marcador: tú a la izquierda, las rivales a la derecha y, junto al
+        nombre, el balón de quien saca (o lo tiene)."""
         s = self.S
-        bw, bh = 420 * s, 64 * s
+        bw, bh = 470 * s, 64 * s
         x, y = self.W / 2 - bw / 2, self._top() + 14 * s
         self._round_rect(cr, x, y, bw, bh, 12 * s)
         cr.set_source_rgba(0.09, 0.08, 0.15, 0.86)
@@ -892,32 +948,37 @@ class Match:
         cr.set_source_rgba(1, 1, 1, 0.25)
         cr.set_line_width(2)
         cr.stroke()
-        self._text(cr, tr("TÚ"), x + 62 * s, y + 41 * s, 22 * s, (0.6, 0.85, 1), outline=False)
-        self._text(cr, tr("MASCOTAS"), x + bw - 82 * s, y + 41 * s, 20 * s, (1, 0.7, 0.8), outline=False)
-        self._text(cr, self.board_score(), self.W / 2, y + 40 * s, 30 * s, (1, 1, 1), outline=False)
-        self._text(cr, self.board_sub(), self.W / 2, y + bh + 24 * s, 17 * s, (1, 1, 1), 0.9)
+        for name, team, d in ((tr("TÚ"), "you", -1), (tr("RIVALES"), "pets", 1)):
+            cx = self.W / 2 + d * 154 * s
+            w, _h = self._text(cr, name, cx, y + 41 * s, 21 * s, YOU if team == "you" else THEY, outline=False)
+            if self.ball_team() == team:
+                gs.ball(cr, self.BALL, cx + d * (w / 2 + 17 * s), y + bh / 2, round(10 * s))
+        score, px = self.board_score(), 30 * s
+        px *= min(1, 200 * s / gs.st.measure(score, px, True)[0])
+        self._text(cr, score, self.W / 2, y + bh / 2 + 0.36 * px, px, (1, 1, 1), outline=False)
+        self._text(cr, self.board_sub(), self.W / 2, y + bh + 24 * s, 17 * s, (1, 1, 1))
 
     def board_score(self):
         return f"{self.score['you']}  –  {self.score['pets']}"
 
     def board_sub(self):
-        """Línea bajo el marcador: tiempo que queda o a cuántos puntos."""
+        """Línea bajo el marcador: lo que falta y, si se saca, a quién le toca."""
         if self.mode == "time":
             r = max(0, int(self.remaining()))
-            return f"{r // 60:02d}:{r % 60:02d}"
-        return tr("a {n} puntos", n=self.target)
+            text = tr("Quedan {t}", t=f"{r // 60:02d}:{r % 60:02d}")
+        else:
+            text = self.goal_line()
+        if self.SERVES:
+            text += "   ·   " + (tr("saque: tú") if self.ball_team() == "you" else tr("saque: rivales"))
+        return text
 
-    def _draw_exit(self, cr):
-        x, y, w, h = self._exit_rect()
-        self._round_rect(cr, x, y, w, h, 10 * self.S)
-        cr.set_source_rgba(0.09, 0.08, 0.15, 0.8)
-        cr.fill()
-        cr.set_source_rgba(1, 0.45, 0.5, 0.9)
-        cr.set_line_width(2)
-        self._round_rect(cr, x, y, w, h, 10 * self.S)
-        cr.stroke()
-        self._text(cr, tr("Terminar partido (Esc)"), x + w / 2, y + h * 0.66, 15 * self.S,
-                   (1, 1, 1), outline=False)
+    SERVES = False               # ¿se juega con saque?
+
+    def goal_line(self):
+        return tr("Gana quien llegue a {n}", n=self.target)
+
+    def ball_team(self):
+        """De quién es el saque o el balón, si se sabe."""
 
     def draw_ring(self, cr, ring, now, x, y):
         """Anillo osu: se cierra hasta el borde del balón en el instante justo."""

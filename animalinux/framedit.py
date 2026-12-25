@@ -16,7 +16,6 @@ from pathlib import Path
 
 from PIL import Image
 
-from .core import image_processor as importer
 from .i18n import tr
 
 
@@ -156,7 +155,6 @@ class FrameModel:
                 c.alpha_composite(f, ((w - f.width) // 2, h - f.height))
                 f = c
             f.save(out / f"frame_{i:04d}.png")
-        importer.ensure_flipped(out)
         return len(frames), w, h
 
     # ---- proyecto (guardar/cargar el trabajo del editor) ----

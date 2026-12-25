@@ -68,7 +68,8 @@ class PitchWindow(Gtk.Window):
             for e in (LS.Edge.LEFT, LS.Edge.RIGHT, LS.Edge.TOP, LS.Edge.BOTTOM):
                 LS.set_anchor(self, e, True)
                 LS.set_margin(self, e, 0)
-            LS.set_exclusive_zone(self, -1)
+            from ..backends.linux import workarea
+            LS.set_exclusive_zone(self, workarea.own_zone())      # la misma pantalla que ven las mascotas
             LS.set_keyboard_mode(self, LS.KeyboardMode.ON_DEMAND)
         elif BACKEND == "win32":
             self.connect("map", lambda *_: GLib.idle_add(self._init_win32))
@@ -76,8 +77,8 @@ class PitchWindow(Gtk.Window):
             from ..overlay import _x11_hints
             self.set_default_size(w, h + 1)
             self.set_size_request(w, h + 1)
-            self.connect("realize", lambda *_: _x11_hints.apply_ewmh_hints_early(self))
-            self.connect("map", lambda *_: (_x11_hints.apply_ewmh_hints_late(self),
+            self.connect("realize", lambda *_: _x11_hints.apply_ewmh_hints_early(self, keyboard=True))
+            self.connect("map", lambda *_: (_x11_hints.apply_ewmh_hints_late(self, keyboard=True),
                                             GLib.idle_add(self._move_x11),
                                             GLib.timeout_add(300, self._measure_offset),
                                             GLib.timeout_add(1500, self._measure_offset)))

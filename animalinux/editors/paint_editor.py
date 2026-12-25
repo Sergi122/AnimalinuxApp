@@ -19,7 +19,10 @@ Teclas: V seleccionar · A contorno · B pincel · N lápiz · E borrador · U d
 """
 import subprocess
 
+from . import color_tools as ct
+from .editor_utils import save_frames
 from ..backends import current as backend
+from ..core import image_processor
 import tempfile
 import shutil
 from pathlib import Path
@@ -112,7 +115,7 @@ window.hm notebook > header > tabs > tab:checked { background-color: #444444; co
 window.hm notebook > stack { background-color: #444444; }
 window.hm scale trough { background-color: #262626; min-height: 4px; }
 window.hm scale highlight { background-color: #5e93c4; }
-window.hm scale slider { background-color: #d8d8d8; border: 1px solid #111; min-width: 12px; min-height: 12px; }
+window.hm scale slider { background-color: #d8d8d8; border: 1px solid #111; min-width: 12px; min-height: 12px; margin: -5px; }
 window.hm scrolledwindow { background-color: #3c3c3c; }
 window.hm .dim-label { color: #a9a9a9; }
 window.hm .heading { font-weight: bold; color: #ffffff; }
@@ -175,14 +178,14 @@ class PaintEditor(Gtk.Window):
                 if fps: c.scene.fps = int(fps)
                 self._sync()
 
+        self._start_backup()
         if project:
             if c.load_project(project):
                 self._project_path = project; self._started = True; self._sync()
                 self._flash(tr("Proyecto cargado: {name}", name=Path(project).name))
             else:
                 self._flash(tr("No se pudo abrir el proyecto"))
-        elif anim_id is None: GLib.idle_add(self._ask_scene_size)
-        else: GLib.idle_add(self._show_tutorial)
+        else: GLib.idle_add(self.backup.offer, self._ask_scene_size if anim_id is None else self._show_tutorial)
 
     # ══ acciones ══════════════════════════════════════════════════════════════
     def _build_actions(self):
@@ -208,12 +211,21 @@ class PaintEditor(Gtk.Window):
         act("import_audio", self._import_audio)
         act("export_gif", self._export_gif_dialog); act("export_mp4", self._export_mp4_dialog)
         act("export_png", self._export_png_dialog)
+        act("sheet_out", lambda: ct.ask_save(self, tr("Exportar hoja de sprites…").rstrip("…"), "sprites.png",
+                                             lambda p: ct.make_sheet([c.to_pil(i) for i in self._range()]).save(p), ".png"))
+        act("sheet_in", lambda: ct.ask_open(self, tr("Importar hoja de sprites…").rstrip("…"), lambda p: ct.sheet_dialog(self, p, lambda ims: (c.import_sequence(ims), self._sync()))))
         act("close", self._confirm_close)
         # editar
         act("undo", c.undo); act("redo", c.redo)
-        act("cut", lambda: c.copy_selection(cut=True)); act("copy", c.copy_selection); act("paste", c.paste_selection)
-        act("clear", c.clear_selection); act("select_all", c.select_all); act("deselect", c.deselect)
+        act("cut", lambda: self._copy(True)); act("copy", self._copy); act("paste", self._paste)
+        act("clear", c.clear_selection); act("select_all", c.select_all); act("deselect", c.deselect); act("transform", c.transform); act("text", lambda: ct.text_dialog(self, True, c.fg))
         act("invert", c.invert_selection)
+        # color
+        act("replace", lambda: ct.replace_dialog(self, c.fg, c.bg)); act("adjust", lambda: ct.adjust_dialog(self))
+        act("invert_col", lambda: c.recolor(ct.invert))
+        act("pal_auto", lambda: self._set_palette(ct.colors_of(c.all_arrays())))
+        act("pal_open", lambda: ct.ask_open(self, tr("Abrir paleta…").rstrip("…"), lambda p: self._set_palette(ct.read_palette(p))))
+        act("pal_save", lambda: ct.ask_save(self, tr("Guardar paleta…").rstrip("…"), "paleta.gpl", lambda p: ct.write_palette(p, self.palette), ".gpl"))
         # vista
         act("zoom_in", lambda: c.zoom_at(1.25)); act("zoom_out", lambda: c.zoom_at(1 / 1.25))
         act("fit", c.zoom_fit); act("zoom100", lambda: c.zoom_to(1.0))
@@ -275,17 +287,21 @@ class PaintEditor(Gtk.Window):
         archivo = menu(
             sect(I(tr("Nueva escena…"), "an.new", "<Control>n"), I(tr("Abrir proyecto…"), "an.open", "<Control>o"),
                  I(tr("Guardar proyecto…"), "an.save_project", "<Control><Shift>s"), I(tr("Guardar pose"), "an.save_pose", "<Control>s")),
-            sect(I(tr("Importar imagen a la celda…"), "an.import_image"), I(tr("Importar secuencia de imágenes…"), "an.import_seq"),
+            sect(I(tr("Importar imagen a la celda…"), "an.import_image"), I(tr("Importar secuencia de imágenes…"), "an.import_seq"), I(tr("Importar hoja de sprites…"), "an.sheet_in"),
                  I(tr("Importar audio…"), "an.import_audio")),
             sect(I(tr("Exportar GIF…"), "an.export_gif"), I(tr("Exportar MP4…"), "an.export_mp4"),
-                 I(tr("Exportar secuencia PNG…"), "an.export_png")),
+                 I(tr("Exportar secuencia PNG…"), "an.export_png"), I(tr("Exportar hoja de sprites…"), "an.sheet_out")),
             sect(I(tr("Cerrar el editor"), "an.close", "<Control>w")))
         editar = menu(
             sect(I(tr("Deshacer"), "an.undo", "<Control>z"), I(tr("Rehacer"), "an.redo", "<Control>y")),
             sect(I(tr("Cortar"), "an.cut", "<Control>x"), I(tr("Copiar"), "an.copy", "<Control>c"), I(tr("Pegar"), "an.paste", "<Control>v"),
                  I(tr("Borrar selección"), "an.clear", "Delete")),
             sect(I(tr("Seleccionar todo"), "an.select_all", "<Control>a"), I(tr("Deseleccionar"), "an.deselect", "<Control>d"),
-                 I(tr("Invertir selección"), "an.invert")))
+                 I(tr("Invertir selección"), "an.invert")),
+            sect(I(tr("Transformar: girar y escalar"), "an.transform", "<Control>t"), I(tr("Insertar texto…"), "an.text")))
+        color = menu(
+            sect(I(tr("Reemplazar color…"), "an.replace"), I(tr("Tono, saturación y brillo…"), "an.adjust"), I(tr("Invertir colores"), "an.invert_col")),
+            sect(I(tr("Paleta con los colores del dibujo"), "an.pal_auto"), I(tr("Abrir paleta…"), "an.pal_open"), I(tr("Guardar paleta…"), "an.pal_save")))
         sym = sect(I(tr("Sin simetría"), "an.sym", target="none"), I(tr("Simetría horizontal"), "an.sym", target="h"),
                    I(tr("Simetría vertical"), "an.sym", target="v"), I(tr("Simetría H + V"), "an.sym", target="hv"))
         vista = menu(
@@ -319,7 +335,7 @@ class PaintEditor(Gtk.Window):
             sect(I(tr("Invertir fotogramas del rango"), "an.reverse"), I(tr("Ida y vuelta (ping-pong) del rango"), "an.pingpong")))
         ayuda = menu(sect(I(tr("Guía rápida y atajos"), "an.help", "F1")))
         top = Gio.Menu()
-        for n, m in ((tr("Archivo"), archivo), (tr("Editar"), editar), (tr("Vista"), vista), (tr("Reproducir"), reproducir),
+        for n, m in ((tr("Archivo"), archivo), (tr("Editar"), editar), (tr("Color"), color), (tr("Vista"), vista), (tr("Reproducir"), reproducir),
                      (tr("Insertar"), insertar), (tr("Escena"), escena), (tr("Dibujo"), dibujo), (tr("Animación"), animacion),
                      (tr("Ayuda"), ayuda)):
             top.append_submenu(n, m)
@@ -546,6 +562,20 @@ class PaintEditor(Gtk.Window):
     def _clear_flash(self):
         self.msg.set_text(""); self._status_id = None; return False
 
+    def _set_palette(self, colors):
+        if not colors: self._flash(tr("Ahí no hay colores")); return
+        self.palette[:] = colors; self.color_dock.pal.sel = -1
+        self.color_dock.pal.set_colors(self.palette); self._palette_changed()
+
+    # ── copiar y pegar, también con otras aplicaciones ───────────────────────
+    def _copy(self, cut=False):
+        c = self.canvas
+        c.copy_selection(cut)
+        if c._clip and c.layer.kind == "raster": ct.copy_out(self, c._clip[0])
+
+    def _paste(self):
+        ct.paste_in(self, self.canvas.paste_selection, self.canvas.paste_image)
+
     def _palette_changed(self):
         from .. import settings as _s
         _s.set_val("anim_palette", [list(c) for c in self.palette])
@@ -720,6 +750,8 @@ class PaintEditor(Gtk.Window):
         key = Gdk.keyval_name(kv) or ""; low = key.lower()
         ctl = bool(mods & Gdk.ModifierType.CONTROL_MASK); shift = bool(mods & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(mods & Gdk.ModifierType.ALT_MASK)
+        if c.transforming and key in ("Return", "KP_Enter", "Escape"):
+            c.finish_transform(key != "Escape"); return True
         if key == "space": c.set_space(True); return True
         if ctl:
             if low == "z": (c.redo() if shift else c.undo()); return True
@@ -729,10 +761,11 @@ class PaintEditor(Gtk.Window):
             if low == "n": (c.add_layer("raster") if shift else self._ask_scene_size()); return True
             if low == "w": self._confirm_close(); return True
             if low == "a": c.select_all(); return True
+            if low == "t": c.transform(); return True
             if low == "d": c.deselect(); return True
-            if low == "c": c.copy_selection(); return True
-            if low == "x": c.copy_selection(cut=True); return True
-            if low == "v": c.paste_selection(); return True
+            if low == "c": self._copy(); return True
+            if low == "x": self._copy(True); return True
+            if low == "v": self._paste(); return True
             if key == "0": c.zoom_fit(); return True
             if key == "1": c.zoom_to(1.0); return True
             arrows = {"Left": (-1, 0), "Right": (1, 0), "Up": (0, -1), "Down": (0, 1)}
@@ -976,11 +1009,10 @@ class PaintEditor(Gtk.Window):
                 im = self.canvas.to_pil(i)
                 bg = __import__("PIL.Image", fromlist=["Image"]).new("RGB", im.size, (255, 255, 255))
                 bg.paste(im, mask=im.split()[3]); bg.save(f"{tmp}/frame_{k:04d}.png")
-            cmd = ["ffmpeg", "-y", "-framerate", str(s.fps), "-i", f"{tmp}/frame_%04d.png"]
-            if ae.safe_audio(s.audio): cmd += ["-protocol_whitelist", "file", "-i", s.audio, "-shortest"]
-            cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", out]
-            r = subprocess.run(cmd, capture_output=True, **backend.SUBPROCESS_KW)
-            self._flash(tr("MP4 guardado: {name}", name=Path(out).name) if r.returncode == 0 else tr("Error: ffmpeg no encontrado o falló."))
+            inputs = ["-framerate", str(s.fps), "-i", f"{tmp}/frame_%04d.png"]
+            if ae.safe_audio(s.audio): inputs += ["-protocol_whitelist", "file", "-i", s.audio, "-shortest"]
+            done = image_processor.encode_mp4(inputs, out)
+            self._flash(tr("MP4 guardado: {name}", name=Path(out).name) if done else tr("Error: ffmpeg no encontrado o falló."))
         except FileNotFoundError:
             self._flash(tr("Error: ffmpeg no está instalado."))
         finally:
@@ -1004,7 +1036,6 @@ class PaintEditor(Gtk.Window):
         if save_if_key(self, pose, self.canvas.to_pil(self._range()[0])):
             return
         s = self.canvas.scene; fps = s.fps
-        from ..core import image_processor as importer
         n = len(self._range())
         if self.anim_id is None:
             name = (self.name_entry.get_text().strip() if self.name_entry else tr("Sin nombre")) or tr("Sin nombre")
@@ -1012,22 +1043,21 @@ class PaintEditor(Gtk.Window):
             pose_dir = fd if pose == "default" else fd / pose
             pose_dir.mkdir(parents=True, exist_ok=True); self._export_frames(pose_dir)
             self.app.library.add(aid, name, n, s.w, s.h); self.app.library.update(aid, fps=fps)
-            if self._guided == "counter": self.app.library.update(aid, mode="counter")
-            importer.ensure_flipped(pose_dir)
+            if self._guided: self.app.library.update(aid, mode="counter" if self._guided == "counter" else "life")
             if pose != "default": self.app.register_pose(aid, pose, fps)
             self.anim_id = aid; self._flash(tr("Animación «{name}» creada.", name=name))
         else:
             fd = self.app.library.frames_dir(self.anim_id)
             pose_dir = fd if pose == "default" else fd / pose
             pose_dir.mkdir(parents=True, exist_ok=True); self._export_frames(pose_dir)
-            importer.ensure_flipped(pose_dir); self.app.register_pose(self.anim_id, pose, fps)
+            if pose == "default": self.app.library.update(self.anim_id, frame_count=n)
+            self.app.register_pose(self.anim_id, pose, fps)
             self._flash(tr("Pose «{pose}» guardada.", pose=pose))
         if self.app.control: self.app.control.refresh()
         if self._guided: self._suggest_next_pose()
 
     def _export_frames(self, dest):
-        for k, i in enumerate(self._range()):
-            self.canvas.to_pil(i).save(dest / f"frame_{k:04d}.png")
+        save_frames(dest, (self.canvas.to_pil(i) for i in self._range()))
 
     def _suggest_next_pose(self):
         if not self.anim_id: return
@@ -1044,7 +1074,25 @@ class PaintEditor(Gtk.Window):
         md.set_detail("\n".join(f"• {t}" for t in info["tips"])); md.set_buttons([tr("Entendido")]); md.show(self)
 
     # ── cerrar ───────────────────────────────────────────────────────────────
+    def _start_backup(self):
+        from .recovery import Backup
+        c = self.canvas
+
+        def restore(info):
+            self.pose_entry.set_text(info.get("pose") or "")
+            if info.get("anim_id") in self.app.library.animations: self.anim_id = info["anim_id"]
+            if self.name_entry: self.name_entry.set_text(info.get("name") or "")
+            self._sync()
+
+        def stamp():
+            u = c.scene._undo
+            return (len(u), id(u[-1])) if u else None
+        self.backup = Backup(self, "dibujo", c.save_project, c.load_project, stamp,
+                             lambda: {"pose": self.pose_entry.get_text(), "anim_id": self.anim_id,
+                                      "name": self.name_entry.get_text() if self.name_entry else ""}, restore)
+
     def _on_close_request(self, *_):
+        self.backup.close()
         self._playing = False
         if self._play_id: GLib.source_remove(self._play_id); self._play_id = None
         self._stop_audio()

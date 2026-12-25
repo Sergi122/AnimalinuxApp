@@ -281,7 +281,7 @@
 <span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git &amp;&amp; cd AnimalinuxApp
 <span class="p">$</span> makepkg -si</pre></div>
     <div class="panel" id="tab-debian"><pre><button class="copy">Copiar</button><span class="p">$</span> sudo apt install git python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-pip python3-pil python3-numpy \
-                  gir1.2-ayatanaappindicator3-0.1 gir1.2-wnck-3.0 gir1.2-gtk4layershell-1.0
+                  gir1.2-ayatanaappindicator3-0.1 gir1.2-gtk4layershell-1.0
 
 <span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git
 <span class="p">$</span> cd AnimalinuxApp
@@ -289,17 +289,17 @@
 <span class="p">$</span> animalinux --show</pre></div>
     <div class="panel" id="tab-fedora"><pre><button class="copy">Copiar</button><span class="c"># Fedora</span>
 <span class="p">$</span> sudo dnf install git python3 python3-pip python3-gobject gtk4 python3-pillow python3-numpy \
-                  libappindicator-gtk3 libwnck3 gtk4-layer-shell
+                  libappindicator-gtk3 gtk4-layer-shell
 
 <span class="c"># openSUSE</span>
-<span class="p">$</span> sudo zypper install git python3 python3-pip python3-gobject gtk4 python3-Pillow python3-numpy libwnck3
+<span class="p">$</span> sudo zypper install git python3 python3-pip python3-gobject gtk4 python3-Pillow python3-numpy
 
 <span class="p">$</span> git clone https://github.com/Sergi122/AnimalinuxApp.git
 <span class="p">$</span> cd AnimalinuxApp
 <span class="p">$</span> pip install --user --break-system-packages .
 <span class="p">$</span> animalinux --show</pre></div>
   </div>
-  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway y KDE Plasma (Wayland). En GNOME las mascotas con vida se dibujan dentro del propio GNOME con una extensión que la app instala sola (la primera vez, cierra sesión y vuelve a entrar). En Cinnamon, MATE y Xfce la app usa su propio backend X11; <code>libwnck</code> es opcional. O usa <code>install.sh</code>, que lo detecta solo.</p>
+  <p class="note rv"><code>gtk4-layer-shell</code> hace falta en Hyprland, Sway y KDE Plasma (Wayland). En GNOME las mascotas con vida se dibujan dentro del propio GNOME con una extensión que la app instala sola (la primera vez, cierra sesión y vuelve a entrar). En Cinnamon, MATE y Xfce la app usa su propio backend X11, sin instalar nada más. O usa <code>install.sh</code>, que lo detecta solo.</p>
 </div></section>
 
 <section id="cambios"><div class="wrap">

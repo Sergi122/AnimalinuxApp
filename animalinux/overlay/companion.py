@@ -100,27 +100,47 @@ class CompanionMixin(CounterMixin, AnnoyMixin):
     def _y_lo(self):
         return self._inset_t
 
+    _area = None           # lo último que se aplicó: márgenes y tamaño de la pantalla
+
     def _apply_insets(self, ins):
-        """Nuevas medidas del área usable: mueve suelo y paredes, y si la
-        mascota quedó fuera (bajo una barra nueva) la trae adentro."""
+        """Nuevas medidas del área usable o de la pantalla: mueve suelo y
+        paredes, y si la mascota quedó fuera (bajo una barra nueva, o por
+        debajo de la pantalla al cambiar de monitor, de resolución o de
+        escala) la trae adentro. None: no se pudo medir, siguen los márgenes
+        que había."""
         if ins is None:
-            return False
+            ins = self._inset_l, self._inset_t, self._inset_r, self._floor_offset_y
         l, t, r, b = (int(v) for v in ins)
-        if (l, t, r, b) == (self._inset_l, self._inset_t, self._inset_r,
-                            self._floor_offset_y):
+        area = l, t, r, b, self._screen_w, self._screen_h
+        if area == self._area:
             return False
+        self._area = area
         self._inset_l, self._inset_t, self._inset_r = l, t, r
         self._floor_offset_y = b
-        if getattr(self, "mode", None) in ("life", "toy") and not getattr(self, "_dragging", False):
+        held = getattr(self, "_dragging", False)
+        if getattr(self, "mode", None) in ("life", "toy"):
             old = self._floor_y
             self._floor_y = max(t, self._screen_h - b - self._cat_h)
             if self._ground_y == old:
                 self._ground_y = self._floor_y
             nx = min(max(self._x, self._x_lo()), self._x_hi())
-            ny = self._floor_y if self._y >= old - 1 else max(self._y, t)
-            if (nx, ny) != (self._x, self._y):
+            ny = self._floor_y if self._y >= min(old - 1, self._floor_y) else max(self._y, t)
+            if not held and (nx, ny) != (self._x, self._y):
                 self._set_position(nx, ny)
+        elif not held:
+            self._back_inside()
         return True
+
+    def _back_inside(self):
+        """Las quietas se quedan donde las dejaste, aunque asomen por un borde;
+        pero una posición guardada en otra pantalla (o en la de quien te pasó
+        la mascota) puede quedar fuera de esta, y no habría forma de cogerla."""
+        w, h = self._cat_w, self._cat_h
+        in_x = min(self._x + w, self._screen_w) - max(self._x, 0)
+        in_y = min(self._y + h, self._screen_h) - max(self._y, 0)
+        if in_x < w / 3 or in_y < h / 3:
+            self._set_position(min(max(self._x, 0), max(0, self._screen_w - w)),
+                               min(max(self._y, 0), max(0, self._screen_h - h)))
 
     _mood = None
     _say_id = 0
@@ -293,9 +313,7 @@ class CompanionMixin(CounterMixin, AnnoyMixin):
             self._bop_id = None
             return False
         sx, sy, lean, bob = self._hop_shape(k, side, dt)
-        self._paintable.set_squash(round(sx, 3), round(sy, 3))
-        self._paintable.set_lean(round(lean, 2))
-        self._paintable.set_bob(round(bob, 3))
+        self._pose_body(sx, sy, lean, bob)
         return True
 
     # ───────────────────────── perseguir / huir ────────────────────────────
@@ -349,8 +367,7 @@ class CompanionMixin(CounterMixin, AnnoyMixin):
             self._dir = 1 if dx > 0 else -1
             self._facing_left = self._dir < 0
             nx = self._x + self._dir * self._speed
-        stride = max(8.0, self._cat_w * 0.45)
-        self._walk_phase += abs(nx - self._x) / stride
+        self._walk_on(nx - self._x)
         support = self._support_at(nx + self._cat_w / 2, self._y)
         if support is None:
             self._x = int(nx)
@@ -576,6 +593,9 @@ class CompanionMixin(CounterMixin, AnnoyMixin):
             return 1.0 + (1.0 - sy) * 0.8, sy, 7.0 * math.sin(p) + 4 * self._dir, 0.07 * air
         if st == "count":
             return 1.0, 1.0, 0.0, 0.0
+        if st == "wait":                              # respira, como en reposo
+            b = math.sin(t * 0.13)
+            return 1.0 - 0.010 * b, 1.0 + 0.018 * b, 1.2 * math.sin(t * 0.05), 0.0
         if st in ("idle", "rest"):
             if self._mood == "tired":                 # jadea, cabizbaja
                 b = math.sin(t * 0.9)

@@ -25,15 +25,16 @@ class Clock:
         return cls._inst
 
     def __init__(self):
-        self._tasks = {}      # id -> [periodo_us, vence_us, fn]
+        self._tasks = {}      # id -> [periodo_us, vence_us, fn, tolerancia_us]
         self._next = 1
         self._src = 0
         self._epoch = GLib.get_monotonic_time()
 
     # ── API ────────────────────────────────────────────────────────────────
-    def every(self, ms, fn):
+    def every(self, ms, fn, tol_ms=TOL_US / 1000):
         """Ejecuta fn() cada `ms` milisegundos mientras devuelva True (como
-        GLib.timeout_add) o hasta que se cancele. Devuelve un id para cancel()."""
+        GLib.timeout_add) o hasta que se cancele. Devuelve un id para cancel().
+        `tol_ms`: cuánto puede adelantarse para ir junto a otra tarea."""
         period = max(1000, int(ms * 1000))
         now = GLib.get_monotonic_time()
         # alinear la fase con el resto de tareas de igual periodo
@@ -41,7 +42,7 @@ class Clock:
         due = self._epoch + k * period
         tid = self._next
         self._next += 1
-        self._tasks[tid] = [period, due, fn]
+        self._tasks[tid] = [period, due, fn, int(tol_ms * 1000)]
         self._reschedule()
         return tid
 
@@ -64,7 +65,7 @@ class Clock:
         self._src = 0
         now = GLib.get_monotonic_time()
         for tid, t in list(self._tasks.items()):
-            if t[1] > now + TOL_US:
+            if t[1] > now + t[3]:
                 continue
             keep = True
             try:

@@ -13,6 +13,7 @@ D-Bus, Windows) simplemente no aporta nada.
 """
 import os
 import sys
+import threading
 import time
 
 from gi.repository import Gio, GLib
@@ -61,6 +62,8 @@ class SystemMonitor:
         self._share_hypr = False
         self._share_poll = 0
         self._share_check = 0
+        self._share_busy = False     # hay una consulta en marcha
+        self._share_seen = False     # lo último que dijo
 
     # ── ciclo de vida ─────────────────────────────────────────────────────
     def start(self):
@@ -142,9 +145,8 @@ class SystemMonitor:
         if c.get("dnd_auto", True):
             self._share_poll += 1
             if self._share_poll % 3 == 1:       # ~cada 9 s: más caro
-                upd["sharing"] = self._share_hypr or _sharing_now()
-            else:
-                upd["sharing"] = self._share_hypr or self.state["sharing"]
+                self._poll_sharing()
+            upd["sharing"] = self._share_hypr or self._share_seen
         else:
             upd["sharing"] = False
         self._set(**upd)
@@ -324,7 +326,28 @@ class SystemMonitor:
             self._share_check = GLib.timeout_add(int(SHARE_MIN_S * 1000), self._share_confirm)
             return False
         self._share_hypr = False
-        self._set(sharing=_sharing_now())
+        self._poll_sharing()                 # ¿queda alguien más grabando?
+        return False
+
+    def _poll_sharing(self):
+        """Averiguarlo cuesta ~40 ms (lee /proc y llama a pw-dump): en otro
+        hilo, para que las mascotas no den un tirón cada pocos segundos."""
+        if self._share_busy or sys.platform == "win32":
+            return
+        self._share_busy = True
+
+        def work():
+            on = False
+            try:
+                on = _sharing_now()
+            finally:
+                GLib.idle_add(self._share_done, on)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _share_done(self, on):
+        self._share_busy = False
+        self._share_seen = on
+        self._set(sharing=bool(self.cfg().get("dnd_auto", True) and (self._share_hypr or on)))
         return False
 
     def _share_confirm(self):
@@ -335,29 +358,46 @@ class SystemMonitor:
 
 
 # ── compartir pantalla fuera de Hyprland ───────────────────────────────────
-_RECORDERS = {"obs", "obs64", "obs-studio", "simplescreenrecorder",
-              "kooha", "gpu-screen-recorder", "wf-recorder", "wl-screenrec"}
+# Estos solo existen mientras graban:
+_RECORDERS = {"wf-recorder", "wl-screenrec", "gpu-screen-recorder"}
+# Estos pueden estar abiertos sin grabar. En Wayland capturan por PipeWire y
+# ahí se sabe si lo están haciendo; en X11 no hay más señal que el proceso.
+_RECORDERS_X11 = {"obs", "obs64", "obs-studio", "simplescreenrecorder", "kooha"}
+
+
+def _running(names, proc="/proc"):
+    """¿Corre alguno de estos programas? El kernel corta /proc/PID/comm a 15
+    letras: los nombres más largos se confirman con la línea de órdenes."""
+    short = {n[:15]: n for n in names}
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            with open(f"{proc}/{pid}/comm", encoding="utf-8", errors="replace") as f:
+                name = short.get(f.read().strip().lower())
+            if name is None:
+                continue
+            if len(name) <= 15:
+                return True
+            with open(f"{proc}/{pid}/cmdline", "rb") as f:
+                argv0 = f.read().split(b"\0", 1)[0].decode("utf-8", "replace")
+            if os.path.basename(argv0).lower() == name:
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _sharing_now():
-    """¿Alguien graba o comparte la pantalla? OBS & cía. por nombre de
-    proceso; en Linux además las capturas de pantalla activas de PipeWire
-    (lo que usan Meet, Discord, Zoom… por el portal)."""
+    """¿Alguien graba o comparte la pantalla? Por nombre de proceso y, en
+    Linux, por las capturas activas de PipeWire (lo que usan OBS, Meet,
+    Discord, Zoom… en Wayland)."""
     if sys.platform == "win32":
         return False
-    try:
-        for pid in os.listdir("/proc"):
-            if not pid.isdigit():
-                continue
-            try:
-                with open(f"/proc/{pid}/comm") as f:
-                    if f.read().strip().lower() in _RECORDERS:
-                        return True
-            except OSError:
-                continue
-    except OSError:
-        pass
-    return _pipewire_screencast()
+    names = _RECORDERS if os.environ.get("WAYLAND_DISPLAY") else _RECORDERS | _RECORDERS_X11
+    return _running(names) or _pipewire_screencast()
 
 
 def _pipewire_screencast():

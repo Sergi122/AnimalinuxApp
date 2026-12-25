@@ -30,8 +30,8 @@ SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
+SWP_SHOWWINDOW = 0x0040
 HWND_TOPMOST = HWND(-1)
-SPI_GETWORKAREA = 0x0030
 DWMWA_CLOAKED = 14
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
 QUNS_BUSY = 2
@@ -100,6 +100,12 @@ def system_scale() -> float:
 _SCALE = None
 
 
+def forget_scale():
+    """Cambió algún monitor: la próxima vez se vuelve a preguntar."""
+    global _SCALE
+    _SCALE = None
+
+
 # ── ventana GTK -> HWND ─────────────────────────────────────────────────────
 def hwnd_from_gtk(gtk_window):
     surf = gtk_window.get_surface()
@@ -135,6 +141,12 @@ def make_overlay_window(hwnd):
     _set_long(hwnd, GWL_EXSTYLE, ex)
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+
+
+def show_without_focus(hwnd, x, y):
+    """La enseña ya en su sitio y sin quitarle el teclado a nadie."""
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, int(x), int(y), 0, 0,
+                        SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
 
 
 def make_pitch_window(hwnd, x, y):
@@ -193,11 +205,22 @@ def cursor_pos():
     return None
 
 
-def work_area():
-    """(x, y, w, h) del área útil del monitor primario (sin la barra de tareas)."""
-    r = wt.RECT()
-    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(r), 0)
-    return r.left, r.top, r.right - r.left, r.bottom - r.top
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+
+
+def monitor_insets(x, y):
+    """(izq, arriba, der, abajo) en px físicos: lo que ocupan la barra de
+    tareas y las barras de otras shells en el monitor de ese punto."""
+    user32.MonitorFromPoint.restype = wt.HMONITOR
+    user32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+    user32.GetMonitorInfoW.argtypes = [wt.HMONITOR, ctypes.POINTER(_MONITORINFO)]
+    mi = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+    mon = user32.MonitorFromPoint(wt.POINT(int(x), int(y)), 2)       # 2 = el más cercano
+    if not mon or not user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        return None
+    m, w = mi.rcMonitor, mi.rcWork
+    return w.left - m.left, w.top - m.top, m.right - w.right, m.bottom - w.bottom
 
 
 # ── ventanas abiertas ───────────────────────────────────────────────────────

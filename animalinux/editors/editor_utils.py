@@ -6,6 +6,8 @@ necesita para crear superficies (Format.ARGB32). Antes estaba duplicada en
 ambos editores. Usa numpy si está disponible (rápido) o un fallback en Python
 puro.
 """
+from .. import paths
+
 try:
     import numpy as np
     _NP = True
@@ -39,3 +41,21 @@ def pil_to_cairo(im) -> bytearray:
     """Igual que premultiply_bgra pero tomando una imagen Pillow RGBA."""
     w, h = im.size
     return premultiply_bgra(im.tobytes(), w, h)
+
+
+def save_frames(dest, images):
+    """Escribe los cuadros de una pose y quita los que sobren de la versión
+    anterior: al guardar menos cuadros, los viejos seguían en la carpeta y la
+    mascota los mostraba. Devuelve cuántos guardó."""
+    dest.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for i, im in enumerate(images):
+        name = f"frame_{i:04d}.png"
+        tmp = dest / (name + ".tmp")
+        im.save(tmp, format="PNG")
+        paths.swap_in(tmp, dest / name)
+        keep.add(name)
+    for old in list(dest.glob("frame_*.png")) + list(dest.glob("flip_*.png")):
+        if old.name not in keep:
+            old.unlink(missing_ok=True)
+    return len(keep)

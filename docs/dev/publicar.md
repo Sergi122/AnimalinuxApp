@@ -21,9 +21,24 @@ git push
 
 ### Crear release con tag de versión
 
+El orden importa: **`pkgver` se sube ANTES de crear la etiqueta**. Las apps ya
+instaladas con pacman compilan el PKGBUILD que viene dentro de la etiqueta; si
+ahí sigue la versión anterior, vuelven a instalar la vieja y ofrecen la nueva
+una y otra vez (pasó de v0.8.6 a v0.8.8). Una prueba comprueba que las dos
+versiones coincidan.
+
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+# 1. La versión nueva, en los dos sitios
+#    animalinux/__init__.py  →  __version__ = "0.8.9"
+#    PKGBUILD                →  pkgver=0.8.9   pkgrel=1
+python -m pytest tests -q
+git commit -am "0.8.9" && git push
+
+# 2. La etiqueta
+git tag v0.8.9 && git push origin v0.8.9
+
+# 3. El sha256 solo se puede saber después: es para el AUR
+curl -L https://github.com/Sergi122/AnimalinuxApp/archive/v0.8.9.tar.gz | sha256sum
 ```
 
 ---

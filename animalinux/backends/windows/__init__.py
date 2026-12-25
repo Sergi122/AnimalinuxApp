@@ -11,6 +11,9 @@ from pathlib import Path
 NAME = "windows"
 LOGO = "animawin.png"       # archivo de ui/assets
 APP_NAME = "AnimaWin"   # en Windows el producto se llama AnimaWin (en Linux, AnimaLinux)
+# Letra de lo que se dibuja a mano (globos, carteles, tutoriales). «Sans» es aquí Arial, y a
+# partir de ella Pango no encuentra muchos caracteres chinos ni símbolos como ⌨: salían cuadros.
+FONT = "Segoe UI"
 # Sin ventana de consola negra al lanzar ffmpeg/mpv desde la app gráfica
 SUBPROCESS_KW = {"creationflags": 0x08000000}   # CREATE_NO_WINDOW
 PIP_EXTRA = ()

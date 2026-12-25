@@ -25,6 +25,8 @@ from gi.repository import Gtk, Gdk, GLib, Gio
 
 import cairo
 
+from . import color_tools as ct
+from .editor_utils import save_frames
 from ..i18n import tr, N_
 from .icons import icon_image
 from .menubar import build_menubar
@@ -135,7 +137,7 @@ window.ase dropdown button { min-height: 20px; }
 window.ase separator { background-color: #3a4a52; min-width: 1px; }
 window.ase checkbutton { color: #1e1e1e; }
 window.ase scale trough { background-color: #3a4a52; min-height: 4px; }
-window.ase scale slider { background-color: #f2f2f2; border: 1px solid #101820; min-width: 12px; min-height: 12px; }
+window.ase scale slider { background-color: #f2f2f2; border: 1px solid #101820; min-width: 12px; min-height: 12px; margin: -5px; }
 window.ase scrolledwindow { background-color: #c6c6c6; }
 window.ase .dim { color: #33434b; }
 """
@@ -216,10 +218,8 @@ class PixelEditor(Gtk.Window):
             if cv.load_from_dir(fd):
                 self._sync()
 
-        if anim_id is None:
-            GLib.idle_add(self._ask_canvas_size)
-        else:
-            GLib.idle_add(self._show_tutorial)
+        self._start_backup()
+        GLib.idle_add(self.backup.offer, self._ask_canvas_size if anim_id is None else self._show_tutorial)
 
     # ══ acciones y menús ══════════════════════════════════════════════════════
     def _build_actions(self):
@@ -248,16 +248,27 @@ class PixelEditor(Gtk.Window):
         act("ase_open", self._ase_open_dialog)
         act("ase_save", self._ase_save_dialog)
         act("sticker", self._sticker_dialog)
+        act("png", lambda: ct.ask_save(self, tr("Exportar PNG de este fotograma…").rstrip("…"), "sprite.png", lambda p: c.to_pil(c._cur).save(p), ".png"))
+        act("sheet_out", lambda: ct.ask_save(self, tr("Exportar hoja de sprites…").rstrip("…"), "sprites.png",
+                                             lambda p: ct.make_sheet([c.to_pil(i) for i in range(c.frame_count)]).save(p), ".png"))
+        act("sheet_in", lambda: ct.ask_open(self, tr("Importar hoja de sprites…").rstrip("…"), lambda p: ct.sheet_dialog(self, p, lambda ims: (c.load_images(ims), self._sync()))))
         act("close", self._confirm_close)
         # editar
         act("undo", c.undo); act("redo", c.redo)
-        act("cut", lambda: c.copy_selection(cut=True))
-        act("copy", c.copy_selection); act("paste", c.paste_selection)
+        act("cut", lambda: self._copy(True))
+        act("copy", self._copy); act("paste", self._paste)
         act("clear", c.clear_selection_pixels)
-        act("select_all", c.select_all); act("deselect", c.deselect)
+        act("select_all", c.select_all); act("deselect", c.deselect); act("transform", c.transform); act("text", lambda: ct.text_dialog(self, False, c.color))
+        act("frame_longer", lambda: c.change_hold(1)); act("frame_shorter", lambda: c.change_hold(-1))
         act("invert_sel", c.invert_selection)
         act("flip_cel_h", lambda: c.flip_cel(True)); act("flip_cel_v", lambda: c.flip_cel(False))
         act("outline", c.outline_fx)
+        # color
+        act("replace", lambda: ct.replace_dialog(self, c.color, c.color2)); act("adjust", lambda: ct.adjust_dialog(self))
+        act("invert_col", lambda: c.recolor(ct.invert)); act("reduce", self._dlg_reduce)
+        act("pal_auto", lambda: self._set_palette(ct.colors_of(c.all_arrays())))
+        act("pal_open", lambda: ct.ask_open(self, tr("Abrir paleta…").rstrip("…"), lambda p: self._set_palette(ct.read_palette(p))))
+        act("pal_save", lambda: ct.ask_save(self, tr("Guardar paleta…").rstrip("…"), "paleta.gpl", lambda p: ct.write_palette(p, self.palette), ".gpl"))
         # sprite
         act("canvas_size", self._dlg_canvas_size); act("resize", self._dlg_resize)
         act("crop", c.crop_to_selection)
@@ -311,6 +322,8 @@ class PixelEditor(Gtk.Window):
 
         archivo = menu(
             sect(I(tr("Guardar pose"), "ed.save", "<Control>s"), I(tr("Importar imagen…"), "ed.import"),
+                 I(tr("Importar hoja de sprites…"), "ed.sheet_in")),
+            sect(I(tr("Exportar PNG de este fotograma…"), "ed.png"), I(tr("Exportar hoja de sprites…"), "ed.sheet_out"),
                  I(tr("Exportar como GIF…"), "ed.gif"), I(tr("Exportar como sticker…"), "ed.sticker")),
             sect(I(tr("Abrir archivo de Aseprite…"), "ed.ase_open", "<Control>o"),
                  I(tr("Guardar como .aseprite…"), "ed.ase_save", "<Control><Shift>s")),
@@ -322,9 +335,15 @@ class PixelEditor(Gtk.Window):
             sect(I(tr("Seleccionar todo"), "ed.select_all", "<Control>a"),
                  I(tr("Deseleccionar"), "ed.deselect", "<Control>d"),
                  I(tr("Invertir selección"), "ed.invert_sel", "<Control><Shift>i")),
-            sect(I(tr("Voltear horizontal (selección/capa)"), "ed.flip_cel_h"),
+            sect(I(tr("Transformar: girar y escalar"), "ed.transform", "<Control>t"), I(tr("Insertar texto…"), "ed.text"),
+                 I(tr("Voltear horizontal (selección/capa)"), "ed.flip_cel_h"),
                  I(tr("Voltear vertical (selección/capa)"), "ed.flip_cel_v"),
                  I(tr("Contorno con el color principal"), "ed.outline")))
+        color = menu(
+            sect(I(tr("Reemplazar color…"), "ed.replace"), I(tr("Tono, saturación y brillo…"), "ed.adjust"),
+                 I(tr("Invertir colores"), "ed.invert_col"), I(tr("Reducir colores…"), "ed.reduce")),
+            sect(I(tr("Paleta con los colores del dibujo"), "ed.pal_auto"), I(tr("Abrir paleta…"), "ed.pal_open"),
+                 I(tr("Guardar paleta…"), "ed.pal_save")))
         sprite = menu(
             sect(I(tr("Tamaño del lienzo…"), "ed.canvas_size"), I(tr("Redimensionar sprite…"), "ed.resize"),
                  I(tr("Recortar a la selección"), "ed.crop")),
@@ -341,6 +360,7 @@ class PixelEditor(Gtk.Window):
             sect(I(tr("Nuevo fotograma (copia el actual)"), "ed.frame_new", "<Alt>n"),
                  I(tr("Nuevo fotograma vacío"), "ed.frame_empty"),
                  I(tr("Borrar fotograma"), "ed.frame_del")),
+            sect(I(tr("Que dure más"), "ed.frame_longer", "<Alt>Up"), I(tr("Que dure menos"), "ed.frame_shorter", "<Alt>Down")),
             sect(I(tr("Mover a la izquierda"), "ed.frame_left"), I(tr("Mover a la derecha"), "ed.frame_right")),
             sect(I(tr("Copiar fotograma"), "ed.frame_copy"), I(tr("Pegar fotograma"), "ed.frame_paste")),
             sect(I(tr("Reproducir / pausar"), "ed.play", "Return")))
@@ -364,7 +384,7 @@ class PixelEditor(Gtk.Window):
         ayuda = menu(sect(I(tr("Guía rápida y atajos"), "ed.help", "F1")))
 
         top = Gio.Menu()
-        for name, m in ((tr("Archivo"), archivo), (tr("Editar"), editar), (tr("Sprite"), sprite),
+        for name, m in ((tr("Archivo"), archivo), (tr("Editar"), editar), (tr("Color"), color), (tr("Sprite"), sprite),
                         (tr("Capa"), capa), (tr("Fotograma"), frame), (tr("Vista"), vista), (tr("Ayuda"), ayuda)):
             top.append_submenu(name, m)
         return build_menubar(top, "ase-menubtn", "ase-pop")
@@ -586,6 +606,24 @@ class PixelEditor(Gtk.Window):
         from .. import settings as _s
         _s.set_val("pixel_palette", [list(c) for c in self.palette])
 
+    def _set_palette(self, colors):
+        if not colors: self._flash(tr("Ahí no hay colores")); return
+        self.palette[:] = colors; self.pal.sel = -1; self._pal_changed()
+
+    def _dlg_reduce(self):
+        c = self.canvas
+        self._dlg_ints(tr("Reducir colores…").rstrip("…"), [(tr("Colores"), 16, 2, 256)],
+                       lambda v, _e: c.recolor(ct.reducer(c.all_arrays(), v[0]), True))
+
+    # ── copiar y pegar, también con otras aplicaciones ───────────────────────
+    def _copy(self, cut=False):
+        c = self.canvas
+        c.copy_selection(cut)
+        if c._clip: ct.copy_out(self, c._clip[0])
+
+    def _paste(self):
+        ct.paste_in(self, self.canvas.paste_selection, self.canvas.paste_image)
+
     def _entry_color(self, entry, bg):
         c = _parse_hex(entry.get_text())
         if c: (self._set_bg if bg else self._set_fg)(c)
@@ -789,7 +827,7 @@ class PixelEditor(Gtk.Window):
         if self._gb_preview.get_active() != on: self._gb_preview.set_active(on)
         if on and not self._prev_id:
             self._prev_i = 0
-            self._prev_id = GLib.timeout_add(max(40, 1000 // int(self.fps_spin.get_value())), self._prev_tick)
+            self._prev_id = GLib.timeout_add(max(40, self._frame_ms(self._prev_i)), self._prev_tick)
 
     def _prev_tick(self):
         if not self.preview.get_visible():
@@ -797,7 +835,7 @@ class PixelEditor(Gtk.Window):
         n = self.canvas.frame_count
         self._prev_i = (self._prev_i + 1) % n if n > 1 else 0
         self.preview.queue_draw()
-        self._prev_id = GLib.timeout_add(max(40, 1000 // int(self.fps_spin.get_value())), self._prev_tick)
+        self._prev_id = GLib.timeout_add(max(40, self._frame_ms(self._prev_i)), self._prev_tick)
         return False
 
     def _draw_preview(self, area, cr, w, h):
@@ -814,17 +852,20 @@ class PixelEditor(Gtk.Window):
         cr.set_source(pat); cr.paint(); cr.restore()
 
     # ── reproducción ─────────────────────────────────────────────────────────
+    def _frame_ms(self, i):
+        return 1000 // int(self.fps_spin.get_value()) * self.canvas.hold(i)
+
     def _on_play_toggle(self, btn):
         self._playing = btn.get_active()
         if self._playing:
-            self._play_id = GLib.timeout_add(max(16, 1000 // int(self.fps_spin.get_value())), self._tick)
+            self._play_id = GLib.timeout_add(max(16, self._frame_ms(self.canvas._cur)), self._tick)
         elif self._play_id:
             GLib.source_remove(self._play_id); self._play_id = None
 
     def _tick(self):
         if not self._playing: return False
         self.canvas.go_to((self.canvas._cur + 1) % self.canvas.frame_count)
-        self._play_id = GLib.timeout_add(max(16, 1000 // int(self.fps_spin.get_value())), self._tick)
+        self._play_id = GLib.timeout_add(max(16, self._frame_ms(self.canvas._cur)), self._tick)
         return False
 
     # ══ teclado ═══════════════════════════════════════════════════════════════
@@ -845,6 +886,8 @@ class PixelEditor(Gtk.Window):
         shift = bool(mods & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(mods & Gdk.ModifierType.ALT_MASK)
 
+        if c.transforming and key in ("Return", "KP_Enter", "Escape"):
+            c.finish_transform(key != "Escape"); return True
         if key == "space":
             c.set_space(True); return True
         if ctrl_h:
@@ -856,10 +899,11 @@ class PixelEditor(Gtk.Window):
             if low == "o": self._ase_open_dialog(); return True
             if low == "w": self._confirm_close(); return True
             if low == "a": c.select_all(); return True
+            if low == "t": c.transform(); return True
             if low == "d": c.deselect(); return True
-            if low == "c": c.copy_selection(); return True
-            if low == "x": c.copy_selection(cut=True); return True
-            if low == "v": c.paste_selection(); return True
+            if low == "c": self._copy(); return True
+            if low == "x": self._copy(True); return True
+            if low == "v": self._paste(); return True
             if low == "i" and shift: c.invert_selection(); return True
             if key == "0": c.zoom_fit(); return True
             arrows = {"Left": (-1, 0), "Right": (1, 0), "Up": (0, -1), "Down": (0, 1)}
@@ -867,6 +911,7 @@ class PixelEditor(Gtk.Window):
             return False
         if alt:
             if low == "n": c.duplicate_frame(); return True
+            if key in ("Up", "Down"): c.change_hold(1 if key == "Up" else -1); return True
             return False
         if key == "F1": self._show_tutorial(force=True); return True
         if key in ("Return", "KP_Enter"):
@@ -1068,7 +1113,29 @@ class PixelEditor(Gtk.Window):
         dlg.present()
 
     # ── cerrar ───────────────────────────────────────────────────────────────
+    def _start_backup(self):
+        from . import aseprite
+        from .recovery import Backup
+        c = self.canvas
+
+        def load(path):
+            try: spr = aseprite.read(path)
+            except (OSError, aseprite.AseError): return False
+            return c.load_aseprite(spr)
+
+        def restore(info):
+            self.fps_spin.set_value(info.get("fps") or 8)
+            self.pose_entry.set_text(info.get("pose") or "")
+            if info.get("anim_id") in self.app.library.animations: self.anim_id = info["anim_id"]
+            if self.name_entry: self.name_entry.set_text(info.get("name") or "")
+            self._sync()
+        self.backup = Backup(self, "pixel", lambda path: aseprite.write(path, c.to_aseprite(self._frame_ms(0) // c.hold(0))), load,
+                             lambda: (len(c._undo), id(c._undo[-1])) if c._undo else None,
+                             lambda: {"fps": int(self.fps_spin.get_value()), "pose": self.pose_entry.get_text(), "anim_id": self.anim_id,
+                                      "name": self.name_entry.get_text() if self.name_entry else ""}, restore)
+
     def _on_close_request(self, *_):
+        self.backup.close()
         if self._play_id: GLib.source_remove(self._play_id); self._play_id = None
         if self._prev_id: GLib.source_remove(self._prev_id); self._prev_id = None
         self._playing = False
@@ -1113,7 +1180,6 @@ class PixelEditor(Gtk.Window):
             return
         fps = int(self.fps_spin.get_value())
         cw, ch = self.canvas.cw, self.canvas.ch
-        from ..core import image_processor as importer
 
         if self.anim_id is None:
             name = (self.name_entry.get_text().strip() if self.name_entry else tr("Sin nombre")) or tr("Sin nombre")
@@ -1121,12 +1187,11 @@ class PixelEditor(Gtk.Window):
             fd = self.app.library.frames_dir(aid)
             pose_dir = fd if pose == "default" else fd / pose
             pose_dir.mkdir(parents=True, exist_ok=True)
-            self._export_frames(pose_dir)
-            self.app.library.add(aid, name, self.canvas.frame_count, cw, ch)
+            n = self._export_frames(pose_dir)
+            self.app.library.add(aid, name, n, cw, ch)
             self.app.library.update(aid, fps=fps)
-            if self._guided == "counter":
-                self.app.library.update(aid, mode="counter")
-            importer.ensure_flipped(pose_dir)
+            if self._guided:                # se está creando «De teclado» o «Con vida»
+                self.app.library.update(aid, mode="counter" if self._guided == "counter" else "life")
             if pose != "default":
                 self.app.register_pose(aid, pose, fps)
             self.anim_id = aid
@@ -1135,8 +1200,9 @@ class PixelEditor(Gtk.Window):
             fd = self.app.library.frames_dir(self.anim_id)
             pose_dir = fd if pose == "default" else fd / pose
             pose_dir.mkdir(parents=True, exist_ok=True)
-            self._export_frames(pose_dir)
-            importer.ensure_flipped(pose_dir)
+            n = self._export_frames(pose_dir)
+            if pose == "default":
+                self.app.library.update(self.anim_id, frame_count=n)
             self.app.register_pose(self.anim_id, pose, fps)
             self._flash(tr("Pose «{pose}» guardada.", pose=pose))
 
@@ -1144,8 +1210,9 @@ class PixelEditor(Gtk.Window):
         if self._guided: self._suggest_next_pose()
 
     def _export_frames(self, dest):
-        for i in range(self.canvas.frame_count):
-            self.canvas.to_pil(i).save(dest / f"frame_{i:04d}.png")
+        """La mascota va a ritmo fijo: un fotograma que dura el triple se guarda tres veces."""
+        c = self.canvas
+        return save_frames(dest, (im for i in range(c.frame_count) for im in [c.to_pil(i)] * c.hold(i)))
 
     def _suggest_next_pose(self):
         if not self.anim_id: return
@@ -1232,8 +1299,8 @@ class PixelEditor(Gtk.Window):
         if not self.canvas.load_aseprite(spr):
             self._flash(tr("El sprite es demasiado grande (máximo 512×512) o está vacío.")); return
         if spr.durations:
-            avg = sum(spr.durations) / len(spr.durations)
-            self.fps_spin.set_value(max(1, min(60, round(1000 / max(1, avg)))))
+            step = spr.durations[0] / self.canvas.hold(0)
+            self.fps_spin.set_value(max(1, min(60, round(1000 / max(1, step)))))
         self._sync()
         self._flash(tr("Abierto: {name} · {n} capas · {f} fotogramas", name=Path(gf.get_path()).name,
                        n=len(spr.layers), f=self.canvas.frame_count))
@@ -1273,5 +1340,5 @@ class PixelEditor(Gtk.Window):
         frames = [self.canvas.to_pil(i).convert("RGBA") for i in range(self.canvas.frame_count)]
         if not frames: return
         frames[0].save(path, format="GIF", save_all=True, append_images=frames[1:],
-                       loop=0, duration=delay_ms, disposal=2)
+                       loop=0, duration=[delay_ms * self.canvas.hold(i) for i in range(len(frames))], disposal=2)
         self._flash(tr("GIF guardado: {name}", name=Path(path).name))

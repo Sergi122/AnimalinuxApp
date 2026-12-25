@@ -23,6 +23,8 @@ animalinux --show
   Windows: it detects your desktop by itself, nothing to configure.
 - **It has its own pixel art and animation editors**, so you don't need Aseprite
   to make a pet. Or import a GIF, a video or a Shimeji pack and it removes the background.
+- **Easy from the first minute**: a clear window and animated tutorials inside the app
+  to pick a pet, make your own and share it.
 - **The pets do things**: football, volleyball, basketball, ping-pong and tennis
   against you, they dance when music plays, keep you company while you type and
   remind you to drink water.
@@ -37,10 +39,11 @@ animalinux --show
 | **Animation editor** | Toon Boom Harmony-style: raster and vector layers, exposure sheet, onion skin, light table, animated camera, 12 brushes, GIF/MP4/PNG export ([guide](docs/animation-editor.md)) |
 | **Sports** | Football, volleyball, basketball, ping-pong and tennis: you play with the mouse against your pets |
 | **Company** | They dance to music, get tired when the CPU is maxed out, jump at notifications, worry about low battery, sleep more at night. Pomodoro and water/stand-up reminders |
-| **Counter pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Two animations to choose from: **keyboard and mouse** (the key you press lights up on its keyboard) or **drawing tablet** (it draws whatever you move with the mouse). Make your own in the editor, with one drawing per key, or import BongoCat models. Keyboard/mouse listening is on **only while a Counter pet is on the desktop**; other pets only react when you touch them (see below) |
-| **GNOME mode** | On GNOME, living pets are drawn **inside GNOME Shell** by a small extension the app installs for you: about **3× less CPU** and ~560 MB less RAM than the old transparent window, always above the top bar and hidden by themselves over fullscreen games and videos. Counter and GIF pets keep working as before. The first time, log out and back in once. Turn it off in Settings |
+| **Keyboard pets** | A third kind of pet that presses along with every key or click you make (a cat typing your keys, a cat swatting at a mouse on each click…) and keeps today's count on a little sign. Two animations to choose from: **keyboard and mouse** (the key you press lights up on its keyboard) or **drawing tablet** (it draws whatever you move with the mouse). Make your own in the editor, with one drawing per key, or import BongoCat models. Plug in a **gamepad** and it picks its own up and presses the same buttons as you. Keyboard/mouse listening is on **only while a keyboard pet is on the desktop**; other pets only react when you touch them (see below) |
+| **GNOME mode** | On GNOME, living pets are drawn **inside GNOME Shell** by a small extension the app installs for you: about **3× less CPU** and ~560 MB less RAM than the old transparent window, always above the top bar and hidden by themselves over fullscreen games and videos. Keyboard and GIF pets keep working as before. The first time, log out and back in once. Turn it off in Settings |
+| **Tutorials** | In **Learn**, step by step and animated: your first pet, making one from a GIF, drawing it, connecting it to the keyboard, organising the folders and sharing it |
 | **Lightweight** | The main window shows live how much CPU and memory the app uses, with all your pets |
-| **Packs** | Share pets as `.alpack` files and download others' from the community catalog. Shimeji packs import too |
+| **Packs** | Share pets as `.alpack` files and get other people's in **Discover**. Shimeji packs import too |
 | **7 languages** | English, Español, Português, Français, Deutsch, 日本語, 中文 |
 
 ## Install
@@ -59,14 +62,13 @@ pip install --user --break-system-packages git+https://github.com/Sergi122/Anima
 animalinux --show
 ```
 
-`gir1.2-wnck-3.0` is optional: with it, pets can also walk on top of other
-windows in X11 sessions. If `animalinux` is not found, add `~/.local/bin` to your `PATH`.
+If `animalinux` is not found, add `~/.local/bin` to your `PATH`.
 
 ### Fedora and openSUSE
 
 ```bash
-sudo dnf install python3-gobject gtk4 libappindicator-gtk3 libwnck3 python3-pip git   # Fedora
-sudo zypper install python3-gobject gtk4 libwnck3 python3-pip git                      # openSUSE
+sudo dnf install python3-gobject gtk4 libappindicator-gtk3 python3-pip git   # Fedora
+sudo zypper install python3-gobject gtk4 python3-pip git                      # openSUSE
 pip install --user git+https://github.com/Sergi122/AnimalinuxApp
 animalinux --show
 ```
@@ -84,7 +86,7 @@ Download the **AnimaWin** installer from the [releases page](https://github.com/
 ### Optional extras
 
 Background removal, MP4 export and editor audio need `onnxruntime`, `ffmpeg` and
-`mpv`. If one is missing, the **Add-ons** button in the app installs it with one click.
+`mpv`. If one is missing, **Settings → Optional downloads** installs it with one click.
 
 ## Usage
 
@@ -94,12 +96,12 @@ animalinux --daemon   # only the pets, in the background (for autostart)
 animalinux --quit     # close everything
 ```
 
-To start it when you log in, turn on **Settings → Start when the system boots**. It works with
+To start it when you log in, turn on **Settings → Open when the computer starts**. It works with
 Hyprland (also with the new Lua config), Sway, KDE, GNOME and the other XDG desktops.
 
 ## Your keyboard and your clicks: what is detected and what isn't
 
-Only **Counter** pets use your keyboard and mouse, and listening is switched on **only
+Only **keyboard** pets use your keyboard and mouse, and listening is switched on **only
 while one of them is on the desktop** (remove it and listening stops).
 
 - The pressed key is shown on the pet for an instant (you can turn that off per pet) and
@@ -110,8 +112,8 @@ while one of them is on the desktop** (remove it and listening stops).
 - Turn on **Do not disturb** (or share your screen) and listening stops.
 - **Wayland** (Hyprland, Sway, GNOME, KDE): for security, no program can feel the
   keyboard without permission. The app reads `/dev/input`, which needs your user in the
-  `input` group (the same one ydotool or global hotkeys use). If it isn't, the Company
-  window offers an **Allow sensing the keyboard…** button that asks for your password with `pkexec`.
+  `input` group (the same one ydotool or global hotkeys use). If it isn't, the app
+  tells you in **My pets** with a **Give permission** button that asks for your password with `pkexec`.
   Keep in mind that this group lets any program of your user read the keyboard, not just AnimaLinux.
 - **X11** (Xorg sessions of GNOME, Cinnamon, MATE, Xfce): nothing to set up.
 - **Windows (AnimaWin)**: it doesn't look at which key: the system only tells it *when*
@@ -119,7 +121,7 @@ while one of them is on the desktop** (remove it and listening stops).
 
 ## Documentation
 
-- [Pixel editor](docs/pixel-editor.md) · [Animation editor](docs/animation-editor.md) · [Poses and pet folders](docs/poses.md)
+- [Pixel editor](docs/pixel-editor.md) · [Animation editor](docs/animation-editor.md) · [Movements, keyboard and folders](docs/poses.md)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](CONTRIBUTING.md)
 
@@ -143,13 +145,12 @@ Made in Bolivia 🇧🇴.
 |---|---|
 | `animalinux: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to your `.bashrc` |
 | The pet doesn't show or has a frame (Hyprland/Sway) | `gtk4-layer-shell` is missing. The app relaunches itself with it; check the package is installed |
-| Background removal ate parts of the character | Use the **AI** method (the model downloads the first time) |
+| Background removal ate parts of the character | Choose **Remove it automatically** (it downloads what it needs the first time) |
 | `Gdk-WARNING Cannot get portal` | Normal on Hyprland without xdg-desktop-portal, harmless |
 | The app doesn't start (exit code 144) | Another instance is running: run `animalinux --quit` first |
 | No MP4 export / no audio in the editor | Install `ffmpeg` / `mpv` |
 | On GNOME/Cinnamon/MATE/Xfce the pet isn't always on top | Install `python-xlib` (`python3-xlib` with apt/dnf) |
 | On GNOME (Wayland session) no pet appears | Log out and back in once after installing (GNOME loads the AnimaLinux extension at login). With GNOME mode off, check XWayland is running (`echo $DISPLAY`) |
-| Reset the tutorials | Delete `~/.config/animalinux/settings.json` |
 
 ## License
 

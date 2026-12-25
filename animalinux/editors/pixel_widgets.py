@@ -276,7 +276,9 @@ class Timeline(Gtk.DrawingArea):
                 cr.set_source_rgb(1, 1, 1)
             else:
                 cr.set_source_rgb(0.05, 0.05, 0.05)
-            t = str(f + 1)
+            h = c.hold(f)
+            t = str(f + 1) if h == 1 else f"{f + 1}×{h}"        # ×3: dura el triple
+            cr.set_font_size(10 if len(t) < 4 else 7.5)
             ext = cr.text_extents(t)
             cr.move_to(x + (CW - ext.width) / 2 - ext.x_bearing, HH - 5); cr.show_text(t)
         # filas

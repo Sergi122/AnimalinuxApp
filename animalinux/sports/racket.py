@@ -21,7 +21,7 @@ import math
 import random
 
 from ..i18n import N_, tr
-from .base import TICK_MS, Match, ballistic, chance
+from .base import TICK_MS, Match, ballistic, chance, rebound
 
 DT = TICK_MS / 1000.0
 
@@ -33,7 +33,7 @@ class RacketMatch(Match):
     TILT_MAX = 75.0          # inclinación máxima de la paleta (grados)
     TILT_STEP = 10.0         # grados por paso de la rueda del mouse
     PADDLE_E = 0.75          # rebote en la cara (velocidad relativa a la paleta)
-    GRIP = 0.5               # cuánto frena la goma el roce de lado
+    PADDLE_MU = 2.0          # la goma agarra: casi no resbala y le da efecto
     SWING_K = 0.5            # velocidad de la paleta respecto a la del mouse
     LIFT = 0.08              # pequeña elevación al cepillar la pelota
     YOU_CAP = 0.75           # tope de tu golpe (fracción de MAX_BALL)
@@ -42,11 +42,15 @@ class RacketMatch(Match):
     SERVE_OWN_BOUNCE = False  # ping-pong: el saque bota primero en tu lado
     ALTERNATE = False        # ping-pong en dobles: los compañeros pegan por turnos
     E = 0.8                  # rebote vertical en la superficie
-    FRIC = 0.9               # lo que conserva de velocidad horizontal al botar
+    MU = 0.4                 # roce de la superficie (al botar pierde algo y coge giro)
     MAX_BALL = 30.0
     SERVE_REF = 26.0         # empujón «a fondo» del saque (px/tick a 1080p)
     LEVELS = {}
-    HOWTO2 = N_("Rueda del mouse: inclina la paleta (arriba = pelota baja, abajo = pelota alta)")
+    SERVES = True
+    HINTS = {
+        "serve": (N_("Te toca sacar: cuando la pelota suba, empújala hacia la derecha. Suave cae cerca; fuerte, lejos"), 0.3, 5),
+        "hit": (N_("Deja que la pelota bote y empújala hacia la derecha"), 2, 6),
+    }
     RUN = 8.0                # carrera de las mascotas (px/tick a 1080p)
     SMASH = (17.0, 22.0)     # velocidad del remate (px/tick a 1080p)
 
@@ -105,7 +109,6 @@ class RacketMatch(Match):
         self.shot_id = 0
         self._let_go = {}
         self._path_key = None
-        self._told_serve = False
         self.mouse_racket = None
         for i, p in enumerate(self.rivals):
             p.x = self.home_x(p, i) - p.w / 2
@@ -148,15 +151,15 @@ class RacketMatch(Match):
         return self.VOLLEY_OK and self.serve_stage is None and self.side_of(self.ball.x) == team
 
     # ── física ────────────────────────────────────────────────────────────
-    def _step(self, x, y, vx, vy):
-        """Un tick de vuelo. Devuelve (x, y, vx, vy, evento): None, "tape"
+    def _step(self, x, y, vx, vy, w=0.0):
+        """Un tick de vuelo. Devuelve (x, y, vx, vy, w, evento): None, "tape"
         (rozó la cinta y pasó), "net", ("land", x) o "dead" (suelo fuera de la
         mesa, paredes o techo)."""
         r = self.ball.r
         px, py = x, y
-        vy += self.g
         x += vx
-        y += vy
+        y += vy + self.g / 2          # la parábola exacta, la misma que se calcula al golpear
+        vy += self.g
         ev = None
         if (px - self.net_x) * (x - self.net_x) < 0:
             t = (self.net_x - px) / (x - px)
@@ -170,29 +173,40 @@ class RacketMatch(Match):
                 else:
                     side = -1 if px < self.net_x else 1
                     x = self.net_x + side * (self.net_w / 2 + r)
-                    vx = -vx * 0.2
+                    vx, w = -vx * 0.15, w * 0.5    # la malla se la come
                     ev = "net"
-        if vy > 0 and y + r >= self.surf_y and py + r <= self.surf_y + 1 and self.on_surface(x) \
-                and r <= x <= self.W - r:
-            y = self.surf_y - r
-            vy, vx = self.surface_bounce(vx, vy)
-            return x, y, vx, vy, ("land", x)
+        if vy > 0 and y + r >= self.surf_y and py + r <= self.surf_y + 1:
+            v0 = vy - self.g                       # el sitio y la velocidad justo al tocarla
+            hit = math.sqrt(max(0.0, v0 * v0 + 2 * self.g * max(0.0, self.surf_y - r - py)))
+            at = px + (x - px) * min(1.0, (hit - v0) / self.g)
+            if self.on_surface(at) and r <= at <= self.W - r:
+                vx, vy, w = self.surface_bounce(vx, hit, w)
+                return at, self.surf_y - r, vx, vy, w, ("land", at)
         if (y + r >= self.F or (y - r > self.surf_y and self.on_surface(x))
                 or x - r < 0 or x + r > self.W or y - r < 0):
-            x = min(max(x, r), self.W - r)
-            y = min(max(y, r), self.F - r)
-            return x, y, vx, vy, "dead"
-        return x, y, vx, vy, ev
+            return min(max(x, r), self.W - r), min(max(y, r), self.F - r), vx, vy, w, "dead"
+        return x, y, vx, vy, w, ev
 
-    def surface_bounce(self, vx, vy):
-        """Bote en la mesa/cancha: el ángulo de salida es el de llegada
-        (espejo), algo más plano porque la superficie frena un poco lo
-        horizontal (FRIC) y lo vertical pierde más cuanto más fuerte llega
-        (una pelota que baja muy rápido NO sale disparada: la superficie se
-        come parte del golpe, como en una mesa de verdad)."""
+    def surface_bounce(self, vx, vy, w=0.0):
+        """Bote en la mesa o la cancha → (vx, vy, w): ver base.rebound. Cuanto
+        más fuerte llega, más parte del golpe se come la superficie."""
         hard = min(1.0, abs(vy) / (0.6 * self.MAX_BALL * self.S))
-        e = self.E * (1.0 - 0.22 * hard)
-        return -abs(vy) * e, vx * self.FRIC
+        return rebound(vx, vy, w, 0, -1, self.E * (1.0 - 0.22 * hard), self.MU, self.HOLLOW)
+
+    def loose(self, b):
+        """Punto acabado: la pelota sigue botando de verdad en la mesa, la red,
+        el suelo y las paredes hasta que alguien la recoge para sacar."""
+        if self.hitter is None:
+            return
+        x, y, vx, vy = b.x, b.y, b.vx, b.vy
+        b.x, b.y, b.vx, b.vy, b.w, ev = self._step(x, y, vx, vy, b.w)
+        if ev == "dead":
+            b.x, b.y = x + vx, y + vy + self.g / 2
+            self.box_bounce(b)
+        elif isinstance(ev, tuple) and abs(b.vy) < 3 * self.g:
+            b.vy, b.vx = 0.0, b.vx * self.ROLL              # rueda por la mesa
+            b.w = b.vx
+        b.turn()
 
     def _clears(self, x, y, vx, vy):
         if abs(vx) < 1e-6:
@@ -215,7 +229,7 @@ class RacketMatch(Match):
             if not crosses or self._clears(b.x, b.y, vx, vy):
                 break
             apex_y = max(b.r * 3, apex_y - self.H * 0.04)
-        b.vx, b.vy = vx, vy
+        b.vx, b.vy, b.w = vx, vy, vx * 0.1
 
     def _drive(self, tx, ticks):
         """Golpe directo y fuerte que bota en tx: si choca la red, alarga el
@@ -226,7 +240,7 @@ class RacketMatch(Match):
             vx = (tx - b.x) / ticks
             vy = (y1 - b.y - 0.5 * self.g * ticks * ticks) / ticks
             if self._clears(b.x, b.y, vx, vy):
-                b.vx, b.vy = vx, vy
+                b.vx, b.vy, b.w = vx, vy, vx * 0.35         # los golpes fuertes van liftados
                 return
             ticks += 1.5
         self._send(tx, min(b.y, self.net_top) - self.H * 0.08)
@@ -237,12 +251,12 @@ class RacketMatch(Match):
         key = (self.st, b.x, b.y, b.vx, b.vy)
         if self._path_key == key:
             return self._path_val
-        x, y, vx, vy = b.x, b.y, b.vx, b.vy
+        x, y, vx, vy, w = b.x, b.y, b.vx, b.vy, b.w
         rec = self.other(self.hitter) if self.hitter else None
         nb = self.bounces
         out = []
         for i in range(1, n):
-            x, y, vx, vy, ev = self._step(x, y, vx, vy)
+            x, y, vx, vy, w, ev = self._step(x, y, vx, vy, w)
             if isinstance(ev, tuple) and self.side_of(ev[1]) == rec:
                 nb += 1
             out.append((i, x, y, vy, nb, ev))
@@ -288,17 +302,19 @@ class RacketMatch(Match):
         h = self.hitter
         if self.serve_stage == "own":
             if side == h:
-                self.serve_stage = "box"
-                self._serve_second_leg()
+                self.serve_stage = "box"                    # y sigue con su propio bote
                 return
-            self._serve_fault(tr("¡El saque debe botar primero en tu lado!"))
+            self._serve_fault(tr("¡El saque debe botar primero en tu lado!") if h == "you"
+                              else tr("¡El saque debe botar primero en su lado!"))
             return
         if self.bounces == 0:
             if side == h:
+                why = tr("¡A la red!") if self.net_hit else \
+                    tr("¡Botó en tu propio lado!") if h == "you" else tr("¡Botó en su propio lado!")
                 if self.serve_stage:
-                    self._serve_fault(tr("¡A la red!"))
+                    self._serve_fault(why)
                 else:
-                    self._lose(h, tr("¡A la red!") if self.net_hit else tr("¡Botó en tu propio lado!"))
+                    self._lose(h, why)
                 return
             if self.serve_stage == "box":
                 lo, hi = self.serve_box(side)
@@ -321,7 +337,7 @@ class RacketMatch(Match):
         if self.serve_stage:
             self._serve_fault(tr("¡A la red!") if self.net_hit else tr("¡Saque fuera!"))
         elif self.bounces >= 1:
-            self._lose(self.other(h), tr("¡No la devolvió!"))
+            self._lose(self.other(h), tr("¡No la devolviste!") if h == "pets" else tr("¡No la devolvieron!"))
         else:
             self._lose(h, tr("¡A la red!") if self.net_hit else tr("¡Fuera!"))
 
@@ -331,8 +347,11 @@ class RacketMatch(Match):
         self.bounces = 0
         self.serve_stage = None
         self.net_touch = self.net_hit = False
+        self.ball.w = 0.0
         self.turn[team] += 1
         self.shot_id += 1
+        if who == "you":
+            self.did()
 
     # ── saque ─────────────────────────────────────────────────────────────
     def _new_serve(self):
@@ -355,15 +374,12 @@ class RacketMatch(Match):
         b.vx = b.vy = 0.0
         b.x, b.y = self._serve_hand(who)
         if who == "you":
-            if not self._told_serve:
-                self._told_serve = True
-                self.say(tr("Tu saque: empuja la pelota hacia la derecha cuando la lances (suave = corto, fuerte = largo)"),
-                         3.0, (0.7, 1, 0.55), y=self.H * 0.22, size=0.55)
-            else:
-                self.say(tr("Sacas tú") + (" · " + tr("segundo saque") if self.second else ""),
-                         1.2, (0.7, 1, 0.55), y=self.H * 0.22, size=0.55)
+            text, col = tr("Sacas tú"), (0.7, 1, 0.55)
         elif team == "you":
-            self.say(tr("Saca tu compañera"), 1.2, (0.6, 0.9, 1), y=self.H * 0.22, size=0.55)
+            text, col = tr("Saca tu compañera"), (0.6, 0.9, 1)
+        else:
+            text, col = tr("Sacan las rivales"), (1, 0.7, 0.8)
+        self.say(text + (" · " + tr("segundo saque") if self.second else ""), 1.4, col, y=self.H * 0.22, size=0.6)
 
     def _serve_hand(self, who):
         if who == "you":
@@ -446,37 +462,83 @@ class RacketMatch(Match):
         server = self.server
         self._on_hit(team, server)
         self.state = "rally"
+        self.serve_q = q
         if self.SERVE_OWN_BOUNCE:
             self.serve_stage = "own"
-            lo, hi = self.serve_box(team)
-            own_x = (lo + hi) / 2 + d * (hi - lo) * 0.15
-            vx, vy, _t = ballistic(b.x, b.y, own_x, self.surf_y - b.r, b.y - 2, self.g)
-            b.vx, b.vy = vx, vy
+            self._serve_two_bounces(team, f, q)
         else:
             self.serve_stage = "box"
-            self._serve_leg(team, f)
+            self._serve_leg(team, f, q)
 
-    def _serve_second_leg(self):
-        self._serve_leg(self.hitter, self.serve_f)
+    def _serve_two_bounces(self, team, f, q):
+        """Saque de ping-pong de UN solo golpe: sale de la paleta, bota en su
+        lado y, con lo que le deja ese bote (que la frena, no la empuja), pasa
+        la red y cae a la profundidad f. Cuanto más se pica hacia la mesa, más
+        alta bota y más despacio puede ir: flojo sale lento y bombeado, fuerte
+        sale rápido y raso."""
+        b, g, s = self.ball, self.g, self.S
+        d = 1 if team == "you" else -1
+        lo, hi = self.serve_box(self.other(team))
+        near, far = (lo, hi) if d > 0 else (hi, lo)
+        drop = max(1.0, self.surf_y - b.r - b.y)
+        over = self.surf_y - self.net_top + b.r * 0.4 + self.H * random.uniform(0.0, 0.02)
+        if f < 0:
+            f = -random.uniform(0.1, 0.3)
+        shots = []
+        for _try in range(8):                               # muy baja no puede ir tan corta: algo más larga
+            tx = near + (far - near) * f
+            v = vn = down = 0.0
+            for k in range(48):
+                v0 = 0.3 * k * s
+                vn = math.sqrt(v0 * v0 + 2 * g * drop)
+                t1 = (vn - v0) / g
+                slow, fast = 0.5 * s, self.MAX_BALL * s
+                for _ in range(16):                         # la velocidad que cae justo en tx
+                    v = (slow + fast) / 2
+                    x1 = b.x + d * v * t1
+                    ux, uy, _w = self.surface_bounce(v, vn)
+                    x2 = x1 - d * ux * 2 * uy / g
+                    slow, fast = (v, fast) if (tx - x2) * d > 0 else (slow, v)
+                gap = (self.net_x - x1) * d
+                t = gap / max(1e-6, ux)
+                if abs(tx - x2) > 8 * s or gap < b.r * 2 or not self.on_surface(x1):
+                    continue
+                if f >= 0 and -uy * t - 0.5 * g * t * t < over:
+                    continue
+                shots.append((math.hypot(v, v0), v, v0))
+            if shots or f < 0:
+                break
+            f += 0.08
+        if shots:
+            soft = shots.index(min(shots))
+            _s, v, down = shots[round(soft * (1 - min(1.0, max(0.0, (q - 0.3) / 0.55))))]
+        b.vx, b.vy, b.w = d * v, down, 0.0
 
-    def _serve_leg(self, team, f):
+    def _serve_leg(self, team, f, q):
         """Tramo del saque que pasa (o no) la red hacia el lado rival."""
         b = self.ball
         d = 1 if team == "you" else -1
         lo, hi = self.serve_box(self.other(team))
         near, far = (lo, hi) if d > 0 else (hi, lo)
-        if f < 0:
-            # a la red: vuelo bajo que la choca
-            tx = self.net_x + d * abs(far - near) * 0.3
-            vx, vy, _t = ballistic(b.x, b.y, tx, self.surf_y - b.r,
-                                   self.net_top + (self.surf_y - self.net_top) * 0.3, self.g)
-            b.vx, b.vy = vx, vy
+        if f < 0:                                           # floja: ni llega a la red, o choca en ella
+            b.vx, b.vy = d * (7 + 24 * q) * self.S, -2.5 * self.S
             return
-        tx = near + (far - near) * f
-        self.serve_kick(tx)
+        self.serve_kick(near + (far - near) * f)
 
     def serve_kick(self, tx):
         self._send(tx, self.net_top - self.H * random.uniform(0.03, 0.09))
+
+    # ── ayuda ─────────────────────────────────────────────────────────────
+    def todo(self):
+        if self.state == "serve" and self.server == "you":
+            return "serve"
+        return "hit" if self.ball.x < self.net_x and self.can_hit("you", "you") else None
+
+    def ball_team(self):
+        return self.server_team
+
+    def signs(self):
+        return self._sides(self.state == "rally")
 
     # ── tick ──────────────────────────────────────────────────────────────
     def update(self, now):
@@ -484,6 +546,7 @@ class RacketMatch(Match):
         b = self.ball
         if self.state == "dead":
             self._idle(None)
+            self.loose(b)
             if self.st >= self.serve_at:
                 self._new_serve()
             return
@@ -491,8 +554,8 @@ class RacketMatch(Match):
             self._idle(self.server if self.server != "you" else None)
             self._serving(b)
             return
-        b.x, b.y, b.vx, b.vy, ev = self._step(b.x, b.y, b.vx, b.vy)
-        b.spin = (b.spin + math.degrees(b.vx / max(1.0, b.r)) * 0.5) % 360
+        b.x, b.y, b.vx, b.vy, b.w, ev = self._step(b.x, b.y, b.vx, b.vy, b.w)
+        b.turn()
         if ev == "tape":
             self.net_touch = True
         elif ev == "net":
@@ -517,6 +580,7 @@ class RacketMatch(Match):
             if self.on_surface(b.x) and b.y > self.surf_y - b.r:
                 b.y = self.surf_y - b.r                    # nunca dentro de la mesa
             self._on_hit("you", "you")
+            b.w = self._hit_w
 
     # ── tu paleta ─────────────────────────────────────────────────────────
     def on_scroll(self, dy):
@@ -571,21 +635,18 @@ class RacketMatch(Match):
         fx, fy = nx * side, ny * side
         b.x, b.y = px + fx * reach, py + fy * reach
         # rebote físico en la cara: se mira la velocidad de la pelota RESPECTO
-        # a la paleta (que se mueve con el mouse), se refleja en la cara (lo
-        # que va contra ella rebota con PADDLE_E; lo que va de lado lo frena
-        # la goma con GRIP) y después se suma otra vez la velocidad de la
-        # paleta. Así el ángulo de salida es el del espejo cuando la paleta
-        # está quieta, y nunca sale hacia atrás si la empujas hacia adelante.
+        # a la paleta (que se mueve con el mouse), rebota en la cara (y la goma
+        # le da efecto) y después se suma otra vez la velocidad de la paleta.
+        # Así, con la paleta quieta sale con el ángulo del espejo, y nunca sale
+        # hacia atrás si la empujas hacia adelante.
         pvx, pvy = self.mvx * self.SWING_K, self.mvy * self.SWING_K
         rvx, rvy = b.vx - pvx, b.vy - pvy
         vin = rvx * fx + rvy * fy
         swing = max(0.0, self.mvx * fx + self.mvy * fy)
         if vin >= 0:
             return False                                # se alejan: no hay golpe
-        tvx, tvy = rvx - vin * fx, rvy - vin * fy       # lo que va de lado
-        keep = 1.0 - self.GRIP
-        b.vx = pvx + tvx * keep - vin * self.PADDLE_E * fx
-        b.vy = pvy + tvy * keep - vin * self.PADDLE_E * fy - swing * self.LIFT
+        rvx, rvy, w = rebound(rvx, rvy, b.w, fx, fy, self.PADDLE_E, self.PADDLE_MU, self.HOLLOW)
+        b.vx, b.vy = pvx + rvx, pvy + rvy - swing * self.LIFT
         cap = self.MAX_BALL * self.S * self.YOU_CAP
         sp = math.hypot(b.vx, b.vy)
         if sp > cap:
@@ -596,50 +657,44 @@ class RacketMatch(Match):
         if sp > cap:                                    # el ajuste nunca pasa tu tope
             b.vx, b.vy = b.vx * cap / sp, b.vy * cap / sp
         b.x = min(max(b.x, b.r), self.W - b.r)
+        self._hit_w = max(-0.6 * cap, min(0.6 * cap, w))
         return True
 
+    HELP = 6                 # pasos de 3,5° que ayuda con el ángulo
     SWING_REF = 36.0         # golpe «a fondo» (px/tick a 1080p): cae junto a la línea
 
     def _depth_by_swing(self, b, swing):
         """El ángulo de salida lo da la cara de la paleta; la FUERZA del golpe
         decide lo largo: suave cae cerca de la red, normal a media mesa y a
-        tope junto a la línea de fondo (más que eso se va larga). Si con ese
-        ángulo no pasa la red, va a la red (eso no se corrige)."""
+        tope junto a la línea de fondo (más que eso se va larga).
+
+        Es una ayuda pequeña: entre los tiros parecidos al que de verdad sale
+        (hasta 21° arriba o abajo) busca el que cae ahí pasando la red. Si para
+        eso hiciera falta mucha más fuerza de la que diste, no te la regala:
+        antes un toque suave con la paleta muy cerrada salía a toda velocidad."""
         q = swing / (self.SWING_REF * self.S)
         half = self.x_hi - self.net_x
         depth = 0.2 + 0.75 * min(q, 1.0) + max(0.0, q - 1.0) * 0.4
-        tx = self.net_x + half * (depth + random.gauss(0, 0.05))   # nadie es perfecto
-        ux, uy = b.vx, b.vy
-        n = math.hypot(ux, uy)
-        ux, uy = ux / n, uy / n
-        y1 = self.surf_y - b.r
-
-        def land_x(v):
-            # vuelo sin la red: dónde vuelve a la altura de la superficie
-            x, y, vx, vy = b.x, b.y, ux * v, uy * v
-            for _ in range(400):
-                vy += self.g
-                x += vx
-                y += vy
-                if vy > 0 and y >= y1:
-                    return x
-            return x
-        # tope = el de tu golpe (antes era MAX_BALL: un toque suave hacia
-        # abajo salía a la velocidad máxima, chocaba con tu lado y rebotaba
-        # disparada)
-        lo, hi = 1.0 * self.S, self.MAX_BALL * self.S * self.YOU_CAP
-        if self.on_surface(b.x) and land_x(hi) < self.net_x:
-            # con ese ángulo cae en TU lado de la mesa aunque le pegues a
-            # tope: no se «corrige», sale con la fuerza real de tu golpe
-            return
-        if land_x(hi) < tx:
-            v = hi                                      # ni a tope llega: lo más fuerte
-        else:
-            for _ in range(24):
-                mid = (lo + hi) / 2
-                lo, hi = (mid, hi) if land_x(mid) < tx else (lo, mid)
-            v = (lo + hi) / 2
-        b.vx, b.vy = ux * v, uy * v
+        v0, a0 = max(0.1, math.hypot(b.vx, b.vy)), math.atan2(-b.vy, b.vx)
+        drop, cap = self.surf_y - b.r - b.y, self.MAX_BALL * self.S * self.YOU_CAP
+        dist = self.net_x + half * (depth + random.gauss(0, 0.05)) - b.x      # nadie es perfecto
+        least = math.sqrt(self.g * max(0.0, math.hypot(dist, drop) - drop))   # lo mínimo para llegar
+        top = min(cap, max(v0 * 1.35, least * 1.12))
+        best, best_c = None, 1e9
+        for i in range(-self.HELP, self.HELP + 1):
+            a = a0 + math.radians(3.5 * i)
+            c, u = math.cos(a), math.sin(a)
+            reach = dist * u / c + drop if c > 0.15 else 0.0
+            if reach <= 1.0:
+                continue
+            v = dist / c * math.sqrt(self.g / (2 * reach))
+            if v > top or not self._clears(b.x, b.y, v * c, -v * u):
+                continue
+            cost = abs(i) / 16 + 1.2 * max(0.0, v / v0 - 1) + 0.5 * max(0.0, 1 - v / v0)
+            if cost < best_c:
+                best, best_c = (v * c, -v * u), cost
+        if best:
+            b.vx, b.vy = best
 
     # ── IA (mascotas rivales y tu compañera) ──────────────────────────────
     def _racket_pos(self, p):

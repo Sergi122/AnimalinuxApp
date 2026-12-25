@@ -6,6 +6,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gdk
 
 import colorsys
+import os
 
 # Presets: nombre → color principal. El resto se DERIVA del principal.
 PRESETS = {
@@ -136,7 +137,8 @@ label {{
 }}
 .dim-label {{
   color: {TEXT2};
-  font-size: 12px;
+  font-size: 13px;
+  opacity: 1;
 }}
 .status-label {{
   color: {ACCENT2};
@@ -499,6 +501,7 @@ scale slider {{
   border-radius: 50%;
   min-width: 15px;
   min-height: 15px;
+  margin: -8px;
 }}
 scale slider:hover {{
   background-color: {ACCENT2};
@@ -529,34 +532,34 @@ scrollbar slider:hover {{
 }}
 
 /* ── listbox (pestaña Con vida / Normal en control) ── */
-listbox {{
+list {{
   background-color: {PANEL};
   background-image: none;
   border-radius: 8px;
   border: 1px solid {BORDER};
 }}
-listbox > row {{
+list > row {{
   background-color: transparent;
   background-image: none;
   color: {TEXT};
   padding: 4px;
   border-bottom: 1px solid {BORDER};
 }}
-listbox > row > * {{
+list > row > * {{
   color: {TEXT};
 }}
-listbox > row label {{
+list > row label {{
   color: {TEXT};
 }}
-listbox > row:hover {{
+list > row:hover {{
   background-color: {WIDGET};
   background-image: none;
 }}
-listbox > row:selected {{
+list > row:selected {{
   background-color: {ACCENT};
   background-image: none;
 }}
-listbox > row:selected label {{
+list > row:selected label {{
   color: {ON_ACCENT};
 }}
 /* notebook (pestañas) */
@@ -1320,9 +1323,56 @@ def _load_theme_id():
         return DEFAULT_THEME
 
 
+def _glow(size, col, opacity, box=None):
+    """Resplandor redondo ya dibujado, pequeño (al ser tan suave se puede
+    ampliar sin que se note): PNG en una url(data:…). `box`: solo ese trozo
+    (izq, arriba, der, abajo), para pegarlo a un borde de la ventana."""
+    import base64
+    import io
+    import numpy as np
+    from PIL import Image
+    yy, xx = np.mgrid[0:size, 0:size] + 0.5 - size / 2
+    im = np.empty((size, size, 4), "uint8")
+    im[..., :3] = [int(v) for v in col.split(",")]
+    im[..., 3] = 255 * opacity * np.clip(1 - np.hypot(xx, yy) / (size / 2), 0, 1) + 0.5
+    b = io.BytesIO()
+    Image.fromarray(im, "RGBA").crop(box or (0, 0, size, size)).save(b, "PNG")
+    return "url(\"data:image/png;base64," + base64.b64encode(b.getvalue()).decode() + "\")"
+
+
+def _css_software():
+    """Sin tarjeta gráfica (y en Windows, siempre) GTK calcula los degradados
+    circulares píxel a píxel cada vez que se mueve una miniatura: la ventana
+    abierta ocupaba un núcleo entero. Se dibujan una vez, en pequeño (GTK copia
+    la imagen entera en cada repintado), y se amplían."""
+    if os.environ.get("GSK_RENDERER") != "cairo":
+        return ""
+    try:
+        left = _glow(108, G2_RGB, 0.30, (41, 60, 108, 108))      # 1 px = 10 px de ventana
+        right = _glow(96, G1_RGB, 0.17, (0, 47, 52, 96))
+        top = _glow(92, A_RGB, 0.30, (0, 51, 92, 92))
+        corner = _glow(76, G1_RGB, 0.14, (0, 0, 38, 38))
+        stage = _glow(96, A_RGB, 0.30)
+    except Exception:  # noqa: BLE001 — sin esto se ve igual, solo gasta más
+        return ""
+    return f"""
+window.ctl {{ background-image: {left}, {right}; background-repeat: no-repeat;
+  background-size: 670px 480px, 520px 490px; background-position: 0% 0%, 100% 0%; }}
+window.tour {{ background-image: {top}, {corner}; background-repeat: no-repeat;
+  background-size: 920px 410px, 380px 380px; background-position: 50% 0%, 100% 100%; }}
+.mcard-stage {{ background-image: {stage}; background-repeat: no-repeat;
+  background-size: 400px 400px; background-position: 50% 42%; background-color: rgba(255,255,255,0.025); }}
+"""
+
+
+def _css_parts():
+    from .styles import learn, play, shell
+    return "".join(m.css(globals()) for m in (shell, learn, play))
+
+
 def _make_provider():
     prov = Gtk.CssProvider()
-    prov.load_from_data((_css_main() + _css_modern()).encode("utf-8"))
+    prov.load_from_data((_css_main() + _css_modern() + _css_parts() + _css_software()).encode("utf-8"))
     return prov
 
 

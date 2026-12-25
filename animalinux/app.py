@@ -22,7 +22,7 @@ from .ui.control import ControlWindow  # noqa: E402
 from .backends import current as backend  # noqa: E402
 from . import pack as packmod  # noqa: E402
 from .i18n import tr  # noqa: E402
-from . import __version__  # noqa: E402
+from . import __version__, paths  # noqa: E402
 
 APP_ID = "dev.animalinux.App"
 
@@ -189,16 +189,14 @@ class AnimaApp(Gtk.Application):
             self.show_match_menu(sport)
 
     def show_catalog(self):
-        from .ui.catalog_dialog import CatalogWindow
-        CatalogWindow(self, parent=self.control).present()
+        self.show_control("discover")
 
     def show_components(self, focus=None):
         from .ui.components_dialog import ComponentsWindow
         ComponentsWindow(self, parent=self.control, focus=focus).present()
 
     def show_match_menu(self, sport=None):
-        from .ui.match_dialog import MatchWindow
-        MatchWindow(self, sport=sport).present()
+        self.show_control("play", sport=sport)
 
     def start_sport(self, sport):
         from . import sports
@@ -297,13 +295,13 @@ class AnimaApp(Gtk.Application):
         return folderimport.import_folder(self.library, path)
 
     # ---------- editores de dibujo ----------
-    def show_pixel_editor(self, anim_id=None, guided=False):
+    def show_pixel_editor(self, anim_id=None, guided=False, pose=None):
         from .editors.pixel_editor import PixelEditor
-        PixelEditor(self, anim_id=anim_id, guided=guided).present()
+        PixelEditor(self, anim_id=anim_id, pose=pose, guided=guided).present()
 
-    def show_paint_editor(self, anim_id=None, guided=False):
+    def show_paint_editor(self, anim_id=None, guided=False, pose=None):
         from .editors.paint_editor import PaintEditor
-        PaintEditor(self, anim_id=anim_id, guided=guided).present()
+        PaintEditor(self, anim_id=anim_id, pose=pose, guided=guided).present()
 
     def show_paint_editor_project(self, project_path: str):
         """Abre el editor de animación y carga un proyecto .alproj."""
@@ -321,10 +319,13 @@ class AnimaApp(Gtk.Application):
     def register_pose(self, anim_id, pose, fps=None):
         self.manager.register_pose(anim_id, pose, fps)
 
-    def show_control(self):
+    def show_control(self, place=None, **data):
+        """Abre la ventana (en `place`, si se da: ver ControlWindow.go)."""
         if self.control is None:
             self.control = ControlWindow(self)
             self.control.connect("close-request", self._on_control_closed)
+        if place:
+            self.control.go(place, **data)
         self.control.present()
         self._check_updates()   # también al abrir la ventana
 

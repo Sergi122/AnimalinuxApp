@@ -1,13 +1,9 @@
-"""Lo que gasta la app: se mide de verdad (CPU sube si trabaja, RAM > 0)."""
-import sys
+"""Lo que gasta la app: se mide de verdad (CPU sube si trabaja, RAM > 0), en Linux y en Windows."""
 import time
-
-import pytest
 
 from animalinux.core.selfusage import Usage
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="lee /proc")
 def test_measures_cpu_and_memory_of_this_process():
     u = Usage()
     pct, mb = u.sample()

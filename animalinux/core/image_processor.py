@@ -303,21 +303,24 @@ def import_animation(src_path, dest_dir, bg_method="ai",
             progress("Guardando", (i + 1) / n)
 
     # generar también los frames espejados (para el modo Vida: mirar a la izq.)
-    ensure_flipped(dest_dir)
     return n, w, h, fps
 
 
-def ensure_flipped(frames_dir):
-    """Crea flip_XXXX.png (espejo horizontal) si faltan. Para el modo Vida."""
-    frames_dir = Path(frames_dir)
-    normals = sorted(frames_dir.glob("frame_*.png"))
-    for p in normals:
-        flip = frames_dir / p.name.replace("frame_", "flip_")
-        if not flip.exists():
-            try:
-                Image.open(p).transpose(Image.FLIP_LEFT_RIGHT).save(flip)
-            except Exception:  # noqa: BLE001
-                pass
+# El ffmpeg de Fedora y otras distribuciones viene sin x264: se prueban en orden
+# hasta que uno funcione (el último lo tienen todos).
+MP4_CODECS = (("libx264", "-preset", "medium"), ("libopenh264", "-b:v", "4M"), ("mpeg4", "-q:v", "3"))
+
+
+def encode_mp4(inputs, out):
+    """Entradas de ffmpeg → MP4 que se abre en todas partes. False si no se pudo;
+    FileNotFoundError si no hay ffmpeg."""
+    for codec in MP4_CODECS:
+        # yuv420p exige ancho y alto pares
+        cmd = ["ffmpeg", "-y", *inputs, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:color=white",
+               "-c:v", *codec, "-pix_fmt", "yuv420p", str(out)]
+        if subprocess.run(cmd, capture_output=True, **backend.SUBPROCESS_KW).returncode == 0:
+            return True
+    return False
 
 
 def export_animation(frames_dir, out_path, fps=12):
@@ -342,14 +345,14 @@ def export_animation(frames_dir, out_path, fps=12):
     tmp = tempfile.mkdtemp(prefix="animalinux_mp4_")
     try:
         for i, f in enumerate(frames):
-            f.save(f"{tmp}/frame_{i:04d}.png")
-        ret = subprocess.run(
-            ["ffmpeg", "-y", "-framerate", str(fps),
-             "-i", f"{tmp}/frame_%04d.png",
-             "-c:v", "libx264", "-pix_fmt", "yuv420p",
-             "-preset", "medium", str(out_path)],
-            capture_output=True, **backend.SUBPROCESS_KW)
-        if ret.returncode != 0:
+            bg = Image.new("RGB", f.size, (255, 255, 255))   # el MP4 no tiene transparencia
+            bg.paste(f, mask=f.getchannel("A"))
+            bg.save(f"{tmp}/frame_{i:04d}.png")
+        try:
+            done = encode_mp4(["-framerate", str(fps), "-i", f"{tmp}/frame_%04d.png"], out_path)
+        except FileNotFoundError:
+            raise RuntimeError(tr("Error: ffmpeg no está instalado.")) from None
+        if not done:
             raise RuntimeError(tr("ffmpeg no encontrado o falló al exportar el MP4."))
         return out_path
     finally:
